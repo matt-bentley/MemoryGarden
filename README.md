@@ -2,7 +2,9 @@
 
 A cosy 3D browser game where Ziggy the cavapoo and his companion Bambi the Cockerpoo explore a garden at golden hour, playing games, sniffing-out and digging up **family memories** — photos and stories hidden around the garden by you. Built for families: plant memories on one device, share the garden file, and let everyone hunt for them.
 
-**Stack:** TypeScript · three.js · Vite · Web Audio API · IndexedDB. **Zero external assets** — the dog, garden, sounds and effects are all generated procedurally in code.
+**Play online:** [Memory Garden on GitHub Pages](https://matt-bentley.github.io/MemoryGarden/)
+
+**Stack:** TypeScript · three.js · Vite · Web Audio API · IndexedDB. **No external game assets** — the dog, garden, sounds and effects are all generated procedurally in code. The scrapbook fonts are loaded from Google Fonts when online.
 
 ## Running
 
@@ -10,9 +12,16 @@ A cosy 3D browser game where Ziggy the cavapoo and his companion Bambi the Cocke
 npm install
 npm run dev      # dev server on http://localhost:5173
 npm run build    # type-check + production build to dist/
+npm run preview  # preview the production build locally
 ```
 
-Deploy `dist/` to any static host. Works on iPhone Safari (touch joystick appears automatically); can be added to the home screen.
+Works on iPhone Safari (touch joystick appears automatically); it can be added to the home screen.
+
+### Deploying
+
+The repository deploys automatically to [GitHub Pages](https://matt-bentley.github.io/MemoryGarden/) through [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) whenever `main` is updated. To enable it in a fork, open **Settings → Pages**, choose **GitHub Actions** as the source, then push to `main`.
+
+The Vite configuration uses relative asset paths so the build works from GitHub Pages' project URL. The generated `dist/` directory can also be deployed to any static host.
 
 ## How to play
 
@@ -38,7 +47,7 @@ Deploy `dist/` to any static host. Works on iPhone Safari (touch joystick appear
 4. **Buried memories** show only a small dirt mound; sniffing says "try digging" — **dig** to unearth them (dirt particles, then reveal).
 5. Found memories are recorded in the **Journal**; unfound ones show as ❓ (or 🕳️ if buried). Found memories keep a faint glow in the world and can be re-sniffed to re-open.
 6. **Bark at the agility gate** to run the course. Take the jumps, ramp and seesaw in order; clipping a jump or stepping off the ramp/seesaw resets the attempt, and a clean finish earns a treat.
-7. **Bark near your companion** to choose a game. In **Firefly Roundup**, move behind the glowing swarm and bark to guide it into the memory lantern. There is no timer, and lighting the lantern earns a treat.
+7. **Bark near your companion** to choose a game: **Play Tag**, **Fetch the Memory Ribbon**, **Hide-and-Sniff**, **Dig Dash**, or **Firefly Roundup**. In Firefly Roundup, move behind the glowing swarm and bark to guide it into the memory lantern. There is no timer, and completing a game earns a treat.
 8. **Bark at the TRAIL sign** to run the long, winding woodland loop. Choose a solo record attempt or race your companion through eight automatic jumps. Race attempts accelerate quickly to a competitive pace. Missing a jump returns you to the last checkpoint while the clock keeps running. Solo finishes and companion-race wins earn a treat; separate best times stay saved in this browser.
 
 ### Planting & sharing memories
@@ -70,6 +79,8 @@ src/
                           Exposes named parts (head, ears, tail, legs[]) for animation
     DogAnimator.ts        Procedural animation: trot gait, ear/tail secondary motion,
                           timed actions (sniff/dig/bark/roll) with play()/busy
+    CompanionDog.ts       Autonomous second dog that follows and plays in the garden
+    TagGame.ts            Companion chase game with a countdown and treat reward
     DogController.ts      Movement, collision, terrain following, chase camera
   world/
     Garden.ts             Terrain mesh (vertex-colored, path baked into colors), pond,
@@ -81,8 +92,14 @@ src/
     Sky.ts                Gradient shader dome, sun disc, drifting clouds
     Particles.ts          One-shot particle bursts (dirt kicks, reveal sparkles)
   minigames/
+    FetchMemoryRibbonGame.ts  Fetch game with the companion
+    HideAndSniffGame.ts       Companion hide-and-sniff game
+    DigDashGame.ts            Timed digging challenge
+    FireflyRoundupGame.ts     Guide fireflies into the memory lantern
+    AgilityCourseGame.ts      Jumps, ramp and seesaw course
     WoodlandRoute.ts      Sampled curved route used by visuals, movement and racing
     WoodlandRaceGame.ts   Countdown, jumps, checkpoints, companion race and timing
+    WoodlandRaceRecords.ts Local best-time persistence
   memories/
     MemoryManager.ts      THE core system: memory visuals (sparkles, glow ring, dirt
                           mound), proximity calc, trySniff/tryDig/reveal, scent ping()
@@ -92,6 +109,8 @@ src/
     EditorMode.ts         Raycast ground taps → place/edit/delete form (DOM overlay)
   ui/
     HUD.ts                Joystick, action buttons, scent meter, toasts, top bar
+    CompanionMenu.ts      Companion game selection overlay
+    WoodlandRaceMenu.ts   Solo/race selection and best-time display
     styles.css            All styling. `body.touch` class gates mobile-only UI
 ```
 
@@ -107,6 +126,7 @@ src/
 - **UI-open state pauses the controller** (see `Game.tick`: `uiOpen`) but the world keeps animating.
 - **Audio requires a user gesture** — `AudioManager.start()` is called from the splash Play button and defensively from every action.
 - **Mobile:** pixel ratio capped at 2, `body.touch` class (set on `maxTouchPoints`/first touch) shows joystick and hides keyboard hints. Safe-area insets respected in CSS.
+- **Static hosting:** there is no server-side account or shared database. Memories, dog preferences and race records stay in the current browser; use the Journal export/import flow to move a garden between devices.
 
 ### Data model
 
