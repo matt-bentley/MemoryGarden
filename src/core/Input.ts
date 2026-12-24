@@ -24,7 +24,6 @@ export class Input {
       if (e.key.toLowerCase() === 'b') this.onAction('bark');
       if (e.key.toLowerCase() === 'r') this.onAction('roll');
       if (e.key.toLowerCase() === 'j') this.onAction('journal');
-      if (e.key.toLowerCase() === 'p') this.onAction('switchDog');
       if (e.key === '`') this.onAction('editor');
       if (e.key === 'Escape') this.onAction('close');
     });

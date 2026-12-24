@@ -5,7 +5,10 @@ import { Flora } from '../world/Flora';
 import { WoodlandTrail } from '../world/WoodlandTrail';
 import { Critters } from '../world/Critters';
 import { Particles } from '../world/Particles';
-import { Dog, type DogProfile, DOG_PROFILES, ZIGGY } from '../dog/Dog';
+import { Dog } from '../dog/Dog';
+import { resolveDogProfile, type DogConfig } from '../dog/DogConfig';
+import { DogConfigStore, type DogRoster, type DogSlotId } from '../dog/DogConfigStore';
+import { DogGalleryPreview } from '../dog/DogGalleryPreview';
 import { DogController } from '../dog/DogController';
 import { CompanionDog } from '../dog/CompanionDog';
 import { Input } from './Input';
@@ -17,7 +20,9 @@ import { Journal } from '../memories/Journal';
 import { EditorMode } from '../editor/EditorMode';
 import { HUD } from '../ui/HUD';
 import { CompanionMenu } from '../ui/CompanionMenu';
+import { DogGallery } from '../ui/DogGallery';
 import { WoodlandRaceMenu, formatRaceTime } from '../ui/WoodlandRaceMenu';
+import { Doghouse } from '../world/Doghouse';
 import { TagGame } from '../dog/TagGame';
 import { MiniGameSpotPicker } from '../minigames/MiniGameSpotPicker';
 import { FetchMemoryRibbonGame } from '../minigames/FetchMemoryRibbonGame';
@@ -47,8 +52,10 @@ export class Game {
   private routeBoundary = new RoutePlayBoundary(this.woodlandRoute, this.woodlandRoute.corridorHalfWidth);
   private explorationBoundary = new UnionPlayBoundary(this.gardenBoundary, this.routeBoundary);
   private routeReserved = (x: number, z: number): boolean => this.woodlandRoute.project(x, z).distance < 4.4;
+  private doghouse = new Doghouse();
+  private worldReserved = (x: number, z: number): boolean => this.routeReserved(x, z) || this.doghouse.reserves(x, z);
   private garden = new Garden(this.woodlandRoute.gateDistances.map(distance => this.woodlandRoute.worldAt(distance)));
-  private flora = new Flora(this.routeReserved);
+  private flora = new Flora(this.worldReserved);
   private woodlandTrail = new WoodlandTrail(this.woodlandRoute, this.flora.colliders);
   private critters = new Critters();
   private particles = new Particles();
@@ -57,6 +64,8 @@ export class Game {
   private dog: Dog;
   private controller: DogController;
   private companion: CompanionDog;
+  private dogConfigStore = new DogConfigStore();
+  private dogRoster = this.dogConfigStore.load();
 
   private input: Input;
   private audio = new AudioManager();
@@ -67,6 +76,8 @@ export class Game {
   private editor: EditorMode;
   private hud = new HUD();
   private companionMenu = new CompanionMenu();
+  private dogGallery = new DogGallery();
+  private dogGalleryPreview = new DogGalleryPreview(this.scene);
   private woodlandRaceMenu = new WoodlandRaceMenu();
   private tagGame = new TagGame();
   private fetchGame!: FetchMemoryRibbonGame;
@@ -81,6 +92,7 @@ export class Game {
 
   private chimeCooldown = 0;
   private lastProxBand = 0;
+  private doghouseLatched = false;
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -94,10 +106,8 @@ export class Game {
 
     this.camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 700);
 
-    // Load saved dog preference
-    const savedName = localStorage.getItem('dog-profile');
-    const profile: DogProfile = (savedName && DOG_PROFILES[savedName]) || ZIGGY;
-    this.dog = new Dog(profile);
+    this.flora.colliders.push(this.doghouse.collider);
+    this.dog = new Dog(resolveDogProfile(this.activeDogConfig));
 
     // Golden hour atmosphere — warmed to match the cream-paper UI
     this.scene.fog = new THREE.Fog('#ead8bd', 62, 190);
@@ -120,14 +130,14 @@ export class Game {
     this.dogRim.target = this.dogRimTarget;
     this.scene.add(sun, this.dogRim, this.dogRimTarget);
 
-    // Companion = the other dog profile
-    const companionProfile = profile.name === 'Ziggy' ? DOG_PROFILES['Bambi'] : DOG_PROFILES['Ziggy'];
+    const companionProfile = resolveDogProfile(this.companionDogConfig);
     this.companion = new CompanionDog(companionProfile, this.flora.colliders, new THREE.Vector3(8, 0, 8), this.explorationBoundary);
     this.companion.onBark = () => this.audio.woof(1 / companionProfile.scale);
 
     this.scene.add(
       this.sky.group,
       this.garden.group,
+      this.doghouse.group,
       this.woodlandTrail.group,
       this.flora.group,
       this.critters.group,
@@ -156,6 +166,12 @@ export class Game {
     this.hud.setTreats(this.treats);
 
     this.setupMiniGames();
+
+    this.dogGallery.onPreviewChange = (config) => this.dogGalleryPreview.setConfig(config);
+    this.dogGallery.onPreviewRotate = (radians) => this.dogGalleryPreview.rotateBy(radians);
+    this.dogGallery.onApply = (roster) => this.applyDogRoster(roster, roster.active);
+    this.dogGallery.onSwitch = (roster, slot) => this.applyDogRoster(roster, slot);
+    this.dogGallery.onCancel = () => this.closeDogGallery();
 
     // Companion interaction menu
     this.companionMenu.onSelectTag = () => {
@@ -336,7 +352,7 @@ export class Game {
     this.audio.start();
     switch (action) {
       case 'sniff': {
-        if (this.card.isOpen || this.journal.isOpen) return;
+        if (this.card.isOpen || this.journal.isOpen || this.dogGallery.isOpen) return;
         if (!this.controller.animator.play('sniff', 1.4)) return;
         this.audio.sniff();
         if (this.handleMiniGameAction('sniff')) return;
@@ -368,7 +384,7 @@ export class Game {
         break;
       }
       case 'dig': {
-        if (this.card.isOpen || this.journal.isOpen) return;
+        if (this.card.isOpen || this.journal.isOpen || this.dogGallery.isOpen) return;
         if (!this.controller.animator.play('dig', 1.6)) return;
         this.audio.dig();
         if (this.handleMiniGameAction('dig')) return;
@@ -385,7 +401,7 @@ export class Game {
         break;
       }
       case 'bark': {
-        if (this.card.isOpen || this.journal.isOpen) return;
+        if (this.card.isOpen || this.journal.isOpen || this.dogGallery.isOpen) return;
         if (this.activeMiniGame?.isActive) {
           if (!this.controller.animator.play('bark', 0.5)) return;
           this.audio.woof(1 / this.dog.profile.scale);
@@ -425,12 +441,14 @@ export class Game {
         break;
       }
       case 'roll':
+        if (this.dogGallery.isOpen) return;
         if (this.controller.animator.play('roll', 1.1)) {
           this.controller.animator.wagBoost = 1.5;
         }
         break;
       case 'journal':
         this.cancelActiveMiniGame();
+        this.closeDogGallery();
         this.woodlandRaceMenu.close();
         this.companionMenu.close();
         if (this.journal.isOpen) this.journal.close();
@@ -438,6 +456,7 @@ export class Game {
         break;
       case 'editor': {
         this.cancelActiveMiniGame();
+        this.closeDogGallery();
         this.woodlandRaceMenu.close();
         this.companionMenu.close();
         const on = this.editor.toggle();
@@ -448,16 +467,9 @@ export class Game {
       case 'mute':
         this.hud.setMuted(this.audio.toggleMute());
         break;
-      case 'switchDog':
-        if (this.card.isOpen || this.journal.isOpen) return;
-        if (this.controller.animator.busy) return;
-        this.cancelActiveMiniGame();
-        this.woodlandRaceMenu.close();
-        this.companionMenu.close();
-        this.switchDog();
-        break;
       case 'close':
         this.cancelActiveMiniGame();
+        this.closeDogGallery();
         this.card.close();
         this.journal.close();
         this.companionMenu.close();
@@ -478,40 +490,75 @@ export class Game {
     this.hud.setChallengeStatus(null);
   }
 
-  private switchDog(): void {
-    const next = this.companion.dog.profile;
+  private get activeDogConfig(): DogConfig {
+    return this.dogRoster[this.dogRoster.active];
+  }
 
-    // Save both positions
-    const playerPos = this.controller.position.clone();
-    const playerHeading = this.controller.heading;
-    const companionPos = this.companion.position.clone();
-    const companionHeading = this.companion.heading;
-    const camYaw = (this.controller as unknown as { camYaw: number }).camYaw;
+  private get companionSlot(): DogSlotId {
+    return this.dogRoster.active === 'first' ? 'second' : 'first';
+  }
 
-    // Remove both from scene
-    this.scene.remove(this.dog.group);
-    this.scene.remove(this.companion.group);
+  private get companionDogConfig(): DogConfig {
+    return this.dogRoster[this.companionSlot];
+  }
 
-    // New player = old companion's profile at companion's position
-    this.dog = new Dog(next);
-    this.scene.add(this.dog.group);
+  private applyDogRoster(roster: DogRoster, active: DogSlotId): void {
+    const switched = active !== this.dogRoster.active;
+    this.dogRoster = this.dogConfigStore.save({ ...roster, active });
+    this.rebuildRosterDogs(switched);
+    this.closeDogGallery();
+    this.hud.toast(switched
+      ? `Now playing as ${this.activeDogConfig.name}! 🐾`
+      : `${this.activeDogConfig.name} and ${this.companionDogConfig.name} are ready! 🐾`);
+  }
+
+  private rebuildRosterDogs(switched: boolean): void {
+    const state = this.controller.captureState();
+    const previousDog = this.dog;
+    const previousCompanion = this.companion;
+    const playerPosition = state.position.clone();
+    const playerHeading = state.heading;
+    const companionPosition = previousCompanion.position.clone();
+    const companionHeading = previousCompanion.heading;
+
+    this.scene.remove(previousDog.group, previousCompanion.group);
+
+    this.dog = new Dog(resolveDogProfile(this.activeDogConfig));
     this.controller = new DogController(this.dog, this.flora.colliders, this.explorationBoundary);
     this.setControllerSurfaceOverride();
-    this.controller.position.copy(companionPos);
-    this.controller.heading = companionHeading;
-    (this.controller as unknown as { camYaw: number }).camYaw = camYaw;
+    if (switched) {
+      state.position.copy(companionPosition);
+      state.heading = companionHeading;
+      state.speed = 0;
+    }
+    this.controller.restoreState(state);
 
-    // New companion = old player's profile at player's position
-    const prevProfile = next.name === 'Ziggy' ? DOG_PROFILES['Bambi'] : DOG_PROFILES['Ziggy'];
-    this.companion = new CompanionDog(prevProfile, this.flora.colliders, playerPos, this.explorationBoundary);
-    this.companion.onBark = () => this.audio.woof(1 / prevProfile.scale);
-    this.companion.heading = playerHeading;
-    this.companion.setHome(playerPos);
+    const companionSpawn = switched ? playerPosition : companionPosition;
+    const companionProfile = resolveDogProfile(this.companionDogConfig);
+    this.companion = new CompanionDog(companionProfile, this.flora.colliders, companionSpawn, this.explorationBoundary);
+    this.companion.heading = switched ? playerHeading : companionHeading;
+    this.companion.setHome(companionSpawn);
+    this.companion.onBark = () => this.audio.woof(1 / companionProfile.scale);
     this.woodlandRace.setCompanion(this.companion);
-    this.scene.add(this.companion.group);
 
-    localStorage.setItem('dog-profile', next.name);
-    this.hud.toast(`Now playing as ${next.name}! 🐾`);
+    this.scene.add(this.dog.group, this.companion.group);
+    previousDog.dispose();
+    previousCompanion.dispose();
+  }
+
+  private openDogGallery(): void {
+    if (this.dogGallery.isOpen) return;
+    this.dog.group.visible = false;
+    this.dogRim.visible = false;
+    this.dogGalleryPreview.show(this.activeDogConfig, this.doghouse.previewPosition);
+    this.dogGallery.show(this.dogRoster);
+  }
+
+  private closeDogGallery(): void {
+    this.dogGalleryPreview.hide();
+    this.dog.group.visible = true;
+    this.dogRim.visible = true;
+    this.dogGallery.close();
   }
 
   private addTreat(): void {
@@ -544,7 +591,8 @@ export class Game {
     this.time += dt;
 
     this.input.update();
-    const uiOpen = this.card.isOpen || this.journal.isOpen || this.editor.isFormOpen || this.companionMenu.isOpen || this.woodlandRaceMenu.isOpen;
+    this.updateDoghouseInteraction();
+    const uiOpen = this.card.isOpen || this.journal.isOpen || this.editor.isFormOpen || this.companionMenu.isOpen || this.woodlandRaceMenu.isOpen || this.dogGallery.isOpen;
     if (!uiOpen && !this.tagGame.playerFrozen && !this.activeMiniGame?.playerFrozen) {
       this.controller.update(dt, this.input, this.camera);
     }
@@ -594,8 +642,30 @@ export class Game {
     }
     this.lastProxBand = band;
 
-    this.updateDogRim();
+    if (this.dogGallery.isOpen) this.dogGalleryPreview.update(dt, this.time, this.camera);
+    else this.updateDogRim();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private updateDoghouseInteraction(): void {
+    const distance = Math.hypot(
+      this.controller.position.x - this.doghouse.doorPosition.x,
+      this.controller.position.z - this.doghouse.doorPosition.z,
+    );
+    if (distance > 2.5) this.doghouseLatched = false;
+    if (distance >= 1.25 || this.doghouseLatched || this.dogGallery.isOpen) return;
+    if (
+      this.card.isOpen ||
+      this.journal.isOpen ||
+      this.editor.active ||
+      this.editor.isFormOpen ||
+      this.companionMenu.isOpen ||
+      this.woodlandRaceMenu.isOpen ||
+      this.tagGame.isActive ||
+      this.activeMiniGame?.isActive
+    ) return;
+    this.doghouseLatched = true;
+    this.openDogGallery();
   }
 
   private updateDogRim(): void {

@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { defaultDogConfig, resolveDogProfile, sanitizeDogConfig, type DogProfile } from './DogConfig';
+
+export type { DogProfile } from './DogConfig';
 
 let contactShadowTexture: THREE.CanvasTexture | null = null;
 
@@ -19,53 +22,13 @@ function getContactShadowTexture(): THREE.CanvasTexture {
   return contactShadowTexture;
 }
 
-export interface DogProfile {
-  name: string;
-  bodyColor: string;
-  bodyEmissive: string;
-  bodyEmissiveIntensity: number;
-  earColor: string;
-  earEmissive: string;
-  earEmissiveIntensity: number;
-  scale: number;
-  earLengthMult: number;   // multiplier on ear teardrop y-scale & tip y-offset
-  bodyWidthMult: number;   // z-axis multiplier on torso/rump (thinner < 1)
-  tailFluffMult: number;   // multiplier on tail pom/fluff size (smaller < 1)
-  noseColor: string;       // hex colour for nose
-  legLengthMult: number;   // multiplier on leg length (>1 = longer)
-}
-
-export const ZIGGY: DogProfile = {
-  name: 'Ziggy',
-  bodyColor: '#d18645',
-  bodyEmissive: '#6a3c1c',
-  bodyEmissiveIntensity: 0.25,
-  earColor: '#c47838',
-  earEmissive: '#5c351b',
-  earEmissiveIntensity: 0.2,
-  scale: 1,
-  earLengthMult: 1,
-  bodyWidthMult: 1,
-  tailFluffMult: 1,
-  noseColor: '#3a2b24',
-  legLengthMult: 1.2,
-};
-
-export const BAMBI: DogProfile = {
+export const ZIGGY = resolveDogProfile(defaultDogConfig());
+export const BAMBI = resolveDogProfile(sanitizeDogConfig({
+  breedId: 'cavapoo',
   name: 'Bambi',
-  bodyColor: '#d4b88c',
-  bodyEmissive: '#5a4530',
-  bodyEmissiveIntensity: 0.2,
-  earColor: '#c4a87c',
-  earEmissive: '#4a3a28',
-  earEmissiveIntensity: 0.15,
-  scale: 0.8,
-  earLengthMult: 1.15,
-  bodyWidthMult: 0.9,
-  tailFluffMult: 0.7,
-  noseColor: '#6b4226',
-  legLengthMult: 1,
-};
+  colors: { body: '#d4b88c', accent: '#b48b64', marking: '#fffdf7', nose: '#6b422f', paws: '#fffdf7' },
+  build: { bodyWidth: 0.9, legLength: 1, earLength: 1.15, tailFluff: 0.7 },
+}));
 
 export const DOG_PROFILES: Record<string, DogProfile> = { Ziggy: ZIGGY, Bambi: BAMBI };
 
@@ -88,22 +51,24 @@ export class Dog {
 
   constructor(profile: DogProfile = ZIGGY) {
     this.profile = profile;
+    const bodyEmissive = shaded(profile.bodyColor, 0.28);
+    const earEmissive = shaded(profile.earColor, 0.26);
     const golden = new THREE.MeshStandardMaterial({
       color: profile.bodyColor,
       roughness: 0.9,
-      emissive: profile.bodyEmissive,
-      emissiveIntensity: profile.bodyEmissiveIntensity,
+      emissive: bodyEmissive,
+      emissiveIntensity: 0.24,
     });
     const goldenEar = new THREE.MeshStandardMaterial({
       color: profile.earColor,
       roughness: 0.95,
-      emissive: profile.earEmissive,
-      emissiveIntensity: profile.earEmissiveIntensity,
+      emissive: earEmissive,
+      emissiveIntensity: 0.2,
     });
     const cream = new THREE.MeshStandardMaterial({
-      color: '#ffffff',
+      color: profile.markingColor,
       roughness: 0.85,
-      emissive: '#8c7d6b',
+      emissive: shaded(profile.markingColor, 0.3),
       emissiveIntensity: 0.15,
     });
     const eyeDark = new THREE.MeshStandardMaterial({ color: '#241a16', roughness: 0.25 });
@@ -123,12 +88,13 @@ export class Dog {
     );
     contactShadow.rotation.x = -Math.PI / 2;
     contactShadow.position.y = 0.018;
+    contactShadow.scale.x = profile.bodyLengthMult;
     contactShadow.renderOrder = 1;
     this.group.add(contactShadow);
 
     // ---------- BODY: one smooth rounded form ----------
     this.body = new THREE.Group();
-    const bodyLength = 1.2;
+    const bodyLength = 1.2 * profile.bodyLengthMult;
     const torso = new THREE.Mesh(new THREE.SphereGeometry(0.36, 24, 18), golden);
     torso.scale.set(1.3 * bodyLength, 1, profile.bodyWidthMult);
     torso.castShadow = true;
@@ -148,7 +114,7 @@ export class Dog {
     // ---------- HEAD: big and round (puppy proportions) ----------
     this.head = new THREE.Group();
     const skull = new THREE.Mesh(new THREE.SphereGeometry(0.34, 26, 20), golden);
-    skull.scale.set(0.98, 1, 0.95);
+    skull.scale.set(...profile.headScale);
     skull.castShadow = true;
     this.head.add(skull);
 
@@ -167,7 +133,7 @@ export class Dog {
     // White muzzle — rounded, tucked low on the face
     const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.17, 18, 14), cream);
     muzzle.position.set(0.25, -0.12, 0);
-    muzzle.scale.set(0.95, 0.75, 1.1);
+    muzzle.scale.set(...profile.muzzleScale);
     this.head.add(muzzle);
     // Little white chin
     const chin = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), cream);
@@ -224,19 +190,23 @@ export class Dog {
     this.head.position.set(0.42 * bodyLength, 0.46, 0);
     this.body.add(this.head);
 
-    // ---------- TAIL: one fluffy pom + short stem, reads as a single plume ----------
+    // ---------- TAIL ----------
     this.tail = new THREE.Group();
     const stem = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.16, 4, 8), golden);
-    stem.position.set(-0.08, 0.12, 0);
-    stem.rotation.z = 0.7;
+    stem.position.set(-0.08, profile.tailStyle === 'straight' ? 0.08 : 0.12, 0);
+    stem.rotation.z = profile.tailStyle === 'straight' ? Math.PI / 2 : 0.7;
     this.tail.add(stem);
     const tMult = profile.tailFluffMult;
     const pom = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), golden);
-    pom.position.set(-0.15, 0.26, 0);
-    pom.scale.set(1.1 * tMult, 1.2 * tMult, 1.0 * tMult);
+    pom.position.set(-0.15, profile.tailStyle === 'straight' ? 0.08 : 0.26, 0);
+    pom.scale.set(
+      (profile.tailStyle === 'straight' ? 1.3 : 1.1) * tMult,
+      (profile.tailStyle === 'straight' ? 0.72 : 1.2) * tMult,
+      (profile.tailStyle === 'straight' ? 0.72 : 1) * tMult,
+    );
     this.tail.add(pom);
     const fluff = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), golden);
-    fluff.position.set(-0.25, 0.2, 0);
+    fluff.position.set(-0.25, profile.tailStyle === 'straight' ? 0.08 : 0.2, 0);
     fluff.scale.setScalar(tMult);
     this.tail.add(fluff);
     this.tail.position.set(-0.48 * bodyLength, 0.16, 0);
@@ -269,7 +239,7 @@ export class Dog {
       pawGeo.computeVertexNormals();
       // Gradient: body colour at heel/ankle → white over the front of the foot
       const bodyCol = new THREE.Color(profile.bodyColor);
-      const sockCol = new THREE.Color('#ffffff');
+      const sockCol = new THREE.Color(profile.pawColor);
       const colors = new Float32Array(pos.count * 3);
       const c = new THREE.Color();
       for (let i = 0; i < pos.count; i++) {
@@ -282,11 +252,11 @@ export class Dog {
       pawGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     }
     const pawMat = new THREE.MeshStandardMaterial({
-      color: '#ffffff',
+      color: profile.pawColor,
       vertexColors: true,
       roughness: 0.88,
-      emissive: profile.bodyEmissive,
-      emissiveIntensity: profile.bodyEmissiveIntensity * 0.6,
+      emissive: bodyEmissive,
+      emissiveIntensity: 0.14,
     });
     const legPositions: [number, number][] = [
       [0.28 * bodyLength, 0.17], // FL
@@ -323,9 +293,46 @@ export class Dog {
     this.group.scale.setScalar(profile.scale);
   }
 
+  dispose(): void {
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    this.group.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return;
+      geometries.add(object.geometry);
+      const meshMaterials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of meshMaterials) materials.add(material);
+    });
+    for (const geometry of geometries) geometry.dispose();
+    for (const material of materials) material.dispose();
+  }
+
   private makeEar(mat: THREE.Material, side: number): THREE.Group {
     const pivot = new THREE.Group();
     const eMult = this.profile.earLengthMult;
+    if (this.profile.earStyle === 'upright') {
+      const geometry = new THREE.SphereGeometry(0.2, 18, 14);
+      const position = geometry.attributes.position;
+      const vertex = new THREE.Vector3();
+      for (let index = 0; index < position.count; index++) {
+        vertex.fromBufferAttribute(position, index);
+        const height = THREE.MathUtils.clamp((vertex.y + 0.2) / 0.4, 0, 1);
+        const taper = THREE.MathUtils.lerp(1.18, 0.62, THREE.MathUtils.smoothstep(height, 0.2, 0.88));
+        vertex.x *= taper;
+        vertex.y *= 1.35 * eMult;
+        vertex.z *= 0.58;
+        position.setXYZ(index, vertex.x, vertex.y, vertex.z);
+      }
+      geometry.computeVertexNormals();
+
+      const ear = new THREE.Mesh(geometry, mat);
+      ear.position.set(0, 0.2 * eMult, 0);
+      ear.castShadow = true;
+      pivot.add(ear);
+      pivot.position.set(0.01, 0.2, side * 0.19);
+      pivot.rotation.x = side * -0.08;
+      pivot.rotation.z = side * 0.06;
+      return pivot;
+    }
     const geometry = new THREE.CapsuleGeometry(0.18, 0.18, 5, 14);
     const position = geometry.attributes.position;
     const vertex = new THREE.Vector3();
@@ -343,7 +350,8 @@ export class Dog {
 
     const ear = new THREE.Mesh(geometry, mat);
     ear.position.set(0, -0.25, 0);
-    ear.scale.set(0.9, eMult, 0.6);
+    const shortness = this.profile.earStyle === 'short-drop' ? 0.72 : 1;
+    ear.scale.set(0.9, eMult * shortness, 0.6);
     ear.castShadow = true;
 
     pivot.add(ear);
@@ -353,4 +361,8 @@ export class Dog {
     pivot.rotation.z = -0.05;
     return pivot;
   }
+}
+
+function shaded(color: string, strength: number): THREE.Color {
+  return new THREE.Color(color).multiplyScalar(strength);
 }

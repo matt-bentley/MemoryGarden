@@ -1,6 +1,6 @@
 # Memory Garden 🐾
 
-A cosy 3D browser game where Ziggy the cavapoo and his companion Bambi the Cockerpoo explore a garden at golden hour, playing games, sniffing-out and digging up **family memories** — photos and stories hidden around the garden by you. Built for families: plant memories on one device, share the garden file, and let everyone hunt for them.
+A cosy 3D browser game where your custom pup and companion Bambi explore a garden at golden hour, playing games, sniffing-out and digging up **family memories** — photos and stories hidden around the garden by you. Built for families: plant memories on one device, share the garden file, and let everyone hunt for them.
 
 **Play online:** [Memory Garden on GitHub Pages](https://matt-bentley.github.io/MemoryGarden/)
 
@@ -36,6 +36,7 @@ The Vite configuration uses relative asset paths so the build works from GitHub 
 | Start woodland race | Bark near the TRAIL sign | 🐶 button |
 | Roll over | R | 🌀 button |
 | Journal | J | 📖 button |
+| Customize or switch dogs | Walk to the doghouse door | Walk to the doghouse door |
 | Editor mode | `` ` `` (backtick) | hold 🐾 (top-right) 1.5s |
 | Close overlays | Esc | tap outside |
 
@@ -75,8 +76,11 @@ src/
     utils.ts              Seeded RNG, terrainHeight(x,z), damp/dampAngle (frame-rate-
                           independent smoothing), GARDEN_RADIUS constant
   dog/
-    Dog.ts                Procedural cavapoo model from three.js primitives.
+    Dog.ts                Breed-aware procedural dog model from three.js primitives.
                           Exposes named parts (head, ears, tail, legs[]) for animation
+    DogConfig.ts          Five-breed catalog, coat/build customization and validation
+    DogConfigStore.ts     Versioned local dog preference persistence and migration
+    DogGalleryPreview.ts  Disposable animated dog used by the live creator preview
     DogAnimator.ts        Procedural animation: trot gait, ear/tail secondary motion,
                           timed actions (sniff/dig/bark/roll) with play()/busy
     CompanionDog.ts       Autonomous second dog that follows and plays in the garden

@@ -4,7 +4,6 @@ import {
   AudioLines,
   BookOpen,
   createElement,
-  Dog,
   PawPrint,
   RotateCw,
   ScanSearch,
@@ -39,7 +38,6 @@ export class HUD {
       <div id="challenge-countdown" aria-live="assertive"></div>
       <div id="editor-banner">🛠️ Editor mode — tap the ground to place a memory</div>
       <div id="topbar">
-        <button class="top-btn" data-action="switchDog" title="Switch pup (P)" aria-label="Switch pup"></button>
         <button class="top-btn" data-action="journal" title="Journal (J)" aria-label="Open journal"></button>
         <button class="top-btn" data-action="mute" title="Mute sound" aria-label="Mute sound"></button>
         <button class="top-btn" id="paw-btn" title="Hold for editor" aria-label="Hold for editor"></button>
@@ -52,11 +50,10 @@ export class HUD {
         <button class="action-btn core-action" data-action="dig" id="dig-btn" aria-label="Dig"><small>DIG</small></button>
       </div>
       <div id="toast"></div>
-      <div id="kbd-hints">WASD move · E sniff · F dig · B bark · R roll · J journal · P switch pup</div>
+      <div id="kbd-hints">WASD move · E sniff · F dig · B bark · R roll · J journal</div>
     `;
     document.body.appendChild(this.root);
 
-    this.setButtonIcon('[data-action="switchDog"]', Dog);
     this.setButtonIcon('[data-action="journal"]', BookOpen);
     this.setButtonIcon('[data-action="mute"]', Volume2);
     this.setButtonIcon('#paw-btn', PawPrint);

@@ -174,6 +174,13 @@ export class CompanionDog {
     this.interactionHintTarget = visible;
   }
 
+  dispose(): void {
+    const material = this.interactionHint.material;
+    material.map?.dispose();
+    material.dispose();
+    this.dog.dispose();
+  }
+
   update(dt: number, time: number, playerPos: THREE.Vector3): void {
     if (this.controlSnapshot) {
       this.updateInteractionHint(dt, time);

@@ -11,6 +11,15 @@ export interface DogSurfaceOverride {
   jumpProgress?: number;
 }
 
+export interface DogControllerState {
+  position: THREE.Vector3;
+  heading: number;
+  speed: number;
+  cameraYaw: number;
+  cameraPosition: THREE.Vector3;
+  cameraTarget: THREE.Vector3;
+}
+
 /** Camera-relative movement, terrain following, collision, smooth follow camera. */
 export class DogController {
   dog: Dog;
@@ -65,6 +74,29 @@ export class DogController {
     this.racePace = enabled;
     this.moveTime = enabled ? 3 : 0;
     if (!enabled) this.speed = Math.min(this.speed, this.walkSpeed);
+  }
+
+  captureState(): DogControllerState {
+    return {
+      position: this.position.clone(),
+      heading: this.heading,
+      speed: this.speed,
+      cameraYaw: this.camYaw,
+      cameraPosition: this.camPos.clone(),
+      cameraTarget: this.camTarget.clone(),
+    };
+  }
+
+  restoreState(state: DogControllerState): void {
+    this.position.copy(state.position);
+    this.heading = state.heading;
+    this.speed = state.speed;
+    this.camYaw = state.cameraYaw;
+    this.camPos.copy(state.cameraPosition);
+    this.camTarget.copy(state.cameraTarget);
+    this.resolvePosition();
+    this.position.y = terrainHeight(this.position.x, this.position.z);
+    this.syncModelToPosition();
   }
 
   resetTo(position: THREE.Vector3, heading: number): void {
