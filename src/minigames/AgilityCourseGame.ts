@@ -37,6 +37,7 @@ interface CourseVisual {
 
 const START_RADIUS = 2.8;
 const FINISH_ALONG = 31;
+const fallback = { x: -24, z: 12 };
 const FINISH_HALF_WIDTH = 1.55;
 const COURSE_SAMPLE_STEP = 2.4;
 const COURSE_CLEARANCE_MARGIN = 1.3;
@@ -54,6 +55,10 @@ const SURFACE_EPSILON = 0.08;
 
 export class AgilityCourseGame implements MiniGame {
   readonly group = new THREE.Group();
+
+  static reservesFallback(x: number, z: number): boolean {
+    return x > fallback.x - 3 && x < fallback.x + FINISH_ALONG + 3 && Math.abs(z - fallback.z) < 2.8;
+  }
 
   private state: AgilityState = 'idle';
   private timer = 0;
@@ -371,7 +376,7 @@ export class AgilityCourseGame implements MiniGame {
       }
     }
 
-    this.setCourseFrame(new THREE.Vector3(-24, terrainHeight(-24, 12), 12), Math.PI / 2);
+    this.setCourseFrame(new THREE.Vector3(fallback.x, 0, fallback.z), Math.PI / 2);
   }
 
   private courseFits(origin: THREE.Vector3, heading: number): boolean {

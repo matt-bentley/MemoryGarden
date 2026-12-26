@@ -212,7 +212,7 @@ export class Garden {
     const reflect = water.onBeforeRender.bind(water);
     water.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
       const distance = camera.position.distanceTo(water.position);
-      const weight = renderer.extensions.has('EXT_color_buffer_float')
+      const weight = !renderer.getRenderTarget() && renderer.extensions.has('EXT_color_buffer_float')
         ? 1 - THREE.MathUtils.smoothstep(distance, 17, 25) : 0;
       this.waterMaterial.uniforms.uReflection.value = weight;
       if (weight > 0) reflect(renderer, scene, camera, geometry, material, group);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Canopy } from './Canopy';
+import { Canopy, firNeedles } from './Canopy';
 import { paintedRail, surface, weatheredRock } from './Surfaces';
 import { makeRng, terrainHeight } from '../core/utils';
 import { WoodlandRoute } from '../minigames/WoodlandRoute';
@@ -296,11 +296,14 @@ export class WoodlandTrail {
     const positions = tier.attributes.position;
     for (let index = 0; index < positions.count; index++) {
       const tip = positions.getY(index) + 0.5;
+      tier.attributes.uv.setXY(index, tier.attributes.uv.getX(index) * 14, tip);
       const spray = 1 + (1 - tip) * (0.19 * Math.cos(index * 7 * Math.PI / 8) + rng() * 0.23);
       positions.setXYZ(index, positions.getX(index) * spray, tip - (1 - tip) * rng() * 0.22, positions.getZ(index) * spray);
     }
     tier.computeVertexNormals();
-    const firs = new THREE.InstancedMesh(tier, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), trees * 5);
+    const firs = new THREE.InstancedMesh(tier, new THREE.MeshLambertMaterial({
+      side: THREE.DoubleSide, map: firNeedles, alphaTest: 0.32,
+    }), trees * 5);
     const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.1, 0.17, 1, 7), surface('wood', '#533b2c'), trees);
     const dummy = new THREE.Object3D();
     for (let index = 0; index < trees; index++) {

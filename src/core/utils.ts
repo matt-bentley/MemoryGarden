@@ -12,6 +12,8 @@ export function makeRng(seed: number): () => number {
   };
 }
 
+export const PLAY_HILL = { x: -12, z: -17, radius: 6.4 };
+
 /** Smooth value-noise-ish height field from layered sines. Cheap & continuous. */
 export function terrainHeight(x: number, z: number): number {
   let height = (
@@ -19,6 +21,8 @@ export function terrainHeight(x: number, z: number): number {
     Math.sin(x * 0.05 + 1.7) * Math.cos(z * 0.07 + 0.6) * 1.1 +
     Math.sin((x + z) * 0.21 + 3.1) * 0.18
   );
+  const slope = clamp((PLAY_HILL.radius - Math.hypot(x - PLAY_HILL.x, z - PLAY_HILL.z)) / 5, 0, 1);
+  height += 1.85 * slope * slope * (3 - 2 * slope);
   const pondDistance = Math.hypot(x - 14, z + 13);
   if (pondDistance < 10) {
     const bank = clamp((pondDistance - 7) / 3, 0, 1);

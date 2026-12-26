@@ -83,6 +83,11 @@ export class Dog {
     this.group.add(this.shadow, this.body);
   }
 
+  setAirHeight(height: number): void {
+    this.shadow.position.y = 0.018 - height / this.profile.scale;
+    this.shadow.material.opacity = 1 / (1 + height);
+  }
+
   setAppearance(profile: DogProfile): void {
     this.profile = profile;
     this.group.scale.setScalar(profile.scale);

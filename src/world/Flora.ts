@@ -1,6 +1,57 @@
 import * as THREE from 'three';
-import { Canopy } from './Canopy';
+import { Canopy, firNeedles } from './Canopy';
 import { terrainHeight, GARDEN_RADIUS, makeRng } from '../core/utils';
+import { barkGeometry, surface } from './Surfaces';
+
+function gardenTrunk(): THREE.BufferGeometry {
+  const geometry = barkGeometry(0.15, 0.37, 3.32);
+  const vertices = geometry.attributes.position;
+  for (let index = 0; index < vertices.count; index++) {
+    const x = vertices.getX(index), z = vertices.getZ(index);
+    const height = vertices.getY(index) + 1.5;
+    const angle = Math.atan2(z, x);
+    const roots = Math.exp(-Math.max(0, height) * 3.7) * (0.28 + 0.78 * (0.5 + 0.5 * Math.cos(angle * 6)) ** 3);
+    vertices.setXYZ(index, x * (1 + roots) + 0.119 * Math.sin(height * 1.9), height,
+      z * (1 + roots) + 0.07 * Math.sin(height * 3.1));
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function firBoughs(): THREE.BufferGeometry {
+  const rng = makeRng(152);
+  const vertices: number[] = [], colors: number[] = [], indices: number[] = [], uv: number[] = [];
+  for (let layer = 0; layer < 8; layer++) {
+    for (let branch = 0; branch < 12; branch++) {
+      const angle = branch * Math.PI / 6 + layer * 2.4 + rng() * 0.15;
+      const length = (1.48 - layer * 0.159) * (0.79 + rng() * 0.3);
+      const base = layer * 0.264 - 0.67 + rng() * 0.14;
+      const light = 0.65 + layer * 0.044 + rng() * 0.24;
+      for (let row = 0; row <= 8; row++) {
+        const along = row / 8;
+        const spread = (0.23 + 0.17 * Math.sin(along * Math.PI)) * length;
+        for (const side of [-1, 0, 1]) {
+          const across = side * spread;
+          const reach = (0.04 + along) * length;
+          const height = base - length * (0.46 * along + 0.1 * Math.sin(along * Math.PI)) - Math.abs(across) * 0.39;
+          const index = vertices.length / 3;
+          uv.push((side + 1) / 2, 1 - along);
+          vertices.push(Math.cos(angle) * reach - Math.sin(angle) * across, height, Math.sin(angle) * reach + Math.cos(angle) * across);
+          const shade = light * (0.49 + along * 0.62) * (side ? 0.88 : 1.26);
+          colors.push(shade * 0.91, shade, shade * 1.08);
+          if (row > 0 && side > -1) indices.push(index - 4, index - 3, index, index - 4, index, index - 1);
+        }
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
 
 /** Instanced trees, flowers, bushes and swaying grass tufts. */
 export class Flora {
@@ -45,14 +96,11 @@ export class Flora {
   }
 
   private scatterTrees(rng: () => number): void {
-    const trunkGeo = new THREE.CylinderGeometry(0.2, 0.38, 2.8, 8);
-    const rootGeo = new THREE.CylinderGeometry(0.32, 0.54, 0.45, 7);
-    const branchGeo = new THREE.CylinderGeometry(0.075, 0.13, 1, 6);
+    const trunkGeo = gardenTrunk();
+    const branchGeo = new THREE.CylinderGeometry(0.058, 0.164, 1, 10);
     const leafGeo = new THREE.IcosahedronGeometry(1.08, 1);
-    const coniferGeo = new THREE.ConeGeometry(1.45, 2.45, 9);
-    const trunkMats = ['#76533b', '#856044', '#684b38'].map(
-      (color) => new THREE.MeshStandardMaterial({ color, roughness: 1 }),
-    );
+    const coniferGeo = firBoughs();
+    const trunkMats = ['#937154', '#a57e59', '#856346'].map(color => surface('bark', color));
     const leafPalettes = [
       ['#416f38', '#568744', '#709c50'],
       ['#4f7840', '#6c944d', '#8baa5b'],
@@ -73,42 +121,39 @@ export class Flora {
       const tree = new THREE.Group();
       const scale = 0.82 + rng() * 0.58;
       const trunkMat = trunkMats[Math.floor(rng() * trunkMats.length)];
-      const roots = new THREE.Mesh(rootGeo, trunkMat);
-      roots.position.y = 0.22;
-      roots.rotation.y = rng() * Math.PI;
-      roots.castShadow = true;
-      tree.add(roots);
-
       const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-      trunk.position.y = 1.4;
-      trunk.castShadow = true;
+      trunk.rotation.y = rng() * Math.PI;
+      trunk.castShadow = trunk.receiveShadow = true;
       tree.add(trunk);
 
       const isBlossom = rng() < 0.2;
       const isConifer = !isBlossom && rng() < 0.24;
       const palette = leafPalettes[Math.floor(rng() * leafPalettes.length)];
       const leafMats = palette.map(
-        (color) => new THREE.MeshStandardMaterial({ color: isBlossom ? '#ac5664' : color, roughness: 1 }),
+        (color) => new THREE.MeshStandardMaterial({ color: isBlossom ? '#ac5664' : color, roughness: 1,
+          vertexColors: isConifer, side: isConifer ? THREE.DoubleSide : THREE.FrontSide,
+          map: isConifer ? firNeedles : null, alphaTest: isConifer ? 0.35 : 0 }),
       );
 
       if (isConifer) {
+        trunk.scale.y = 1.59;
         for (let layer = 0; layer < 3; layer++) {
           const crown = new THREE.Mesh(coniferGeo, leafMats[layer]);
-          crown.position.y = 2.35 + layer * 0.9;
-          const width = 1 - layer * 0.2;
-          crown.scale.set(width, 0.9, width);
+          crown.position.y = 2.31 + layer * 1.06;
+          const width = 1.14 - layer * 0.25;
+          crown.scale.set(width, 0.99, width);
           crown.rotation.y = rng() * Math.PI;
-          crown.castShadow = true;
+          crown.castShadow = crown.receiveShadow = true;
           tree.add(crown);
         }
       } else {
         for (let branchIndex = 0; branchIndex < 5; branchIndex++) {
           const angle = (branchIndex / 5) * Math.PI * 2 + rng() * 0.7;
-          const start = new THREE.Vector3(0, 1.7 + rng() * 0.75, 0);
+          const start = new THREE.Vector3(0, 1.15 + rng() * 0.97, 0);
           const end = new THREE.Vector3(
-            Math.cos(angle) * (0.7 + rng() * 0.55),
-            2.8 + rng() * 0.85,
-            Math.sin(angle) * (0.7 + rng() * 0.55),
+            Math.cos(angle) * (0.85 + rng() * 0.92),
+            2.96 + rng() * 1.38,
+            Math.sin(angle) * (0.85 + rng() * 0.92),
           );
           const direction = end.clone().sub(start);
           const branch = new THREE.Mesh(branchGeo, trunkMat);
@@ -120,14 +165,14 @@ export class Flora {
 
           const leaves = new THREE.Mesh(leafGeo, leafMats[branchIndex % leafMats.length]);
           leaves.position.copy(end);
-          leaves.scale.set(1.05 + rng() * 0.4, 0.8 + rng() * 0.3, 1 + rng() * 0.4);
+          leaves.scale.set(0.95 + rng() * 0.46, 0.68 + rng() * 0.4, 0.94 + rng() * 0.53);
           leaves.rotation.set(rng(), rng() * Math.PI, rng());
           leaves.castShadow = true;
           tree.add(leaves);
         }
 
         const crownTop = new THREE.Mesh(leafGeo, leafMats[1]);
-        crownTop.position.set(0, 3.75, 0);
+        crownTop.position.set(0.18, 4.47, 0.23);
         crownTop.scale.set(1.2, 1, 1.2);
         crownTop.castShadow = true;
         tree.add(crownTop);
@@ -146,7 +191,7 @@ export class Flora {
             const radius = 0.65 + rng() * 1.15;
             blossom.position.set(
               Math.cos(angle) * radius,
-              2.65 + rng() * 1.75,
+              3.1 + rng() * 1.75,
               Math.sin(angle) * radius,
             );
             blossom.castShadow = true;

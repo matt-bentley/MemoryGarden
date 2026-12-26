@@ -108,6 +108,17 @@ export class AudioManager {
     this.tone(310 + Math.random() * 140, 0.083, { gain: 0.045 * strength, slideTo: 920 });
   }
 
+  bounce(strength: number, spring = false): void {
+    if (this.muted) return;
+    this.tone(spring ? 125 : 210, spring ? 0.46 : 0.17, {
+      type: 'triangle', gain: 0.22 * strength, attack: 0.006, slideTo: spring ? 690 : 74,
+    });
+  }
+
+  rustle(): void {
+    if (!this.muted) this.noiseBurst(0.38, 2600, 0.2);
+  }
+
   dig(): void {
     this.noiseBurst(0.16, 300, 0.22);
   }

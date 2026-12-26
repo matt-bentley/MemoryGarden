@@ -4,6 +4,7 @@ import { DogAnimator } from './DogAnimator';
 import { Input } from '../core/Input';
 import { terrainHeight, dampAngle, damp, clamp, pondDepth } from '../core/utils';
 import { CirclePlayBoundary, type PlayBoundary } from '../core/PlayBoundary';
+import type { Playground } from '../world/Playground';
 
 export interface DogSurfaceOverride {
   y: number;
@@ -37,10 +38,14 @@ export class DogController {
   private readonly camLookAtY: number;
   private boundary: PlayBoundary;
   private racePace = false;
+  private verticalSpeed = 0;
+  private airHeight = 0;
+  private launchSpeed = 6.03;
 
   private readonly walkSpeed = 5.2;
   private readonly raceSpeed = 7.5;
   readonly maxSpeed = 8.5;
+  playground?: Playground;
   surfaceOverride: ((x: number, z: number, dt: number) => DogSurfaceOverride | null) | null = null;
 
   constructor(
@@ -64,7 +69,45 @@ export class DogController {
     this.camTarget.set(this.position.x, this.position.y + this.camLookAtY, this.position.z);
   }
 
+  hop(): void {
+    if (this.animator.busy || this.animator.jumpProgress || this.animator.hopTime >= 0 || this.airHeight > 0) return;
+    this.animator.hopTime = 0;
+  }
+
+  bounce(): void {
+    if (this.animator.busy || this.airHeight > 0) return;
+    this.verticalSpeed = this.launchSpeed = 10.8;
+    this.animator.hopTime = 0.085;
+    this.animator.wagBoost = 1.2;
+  }
+
+  private resetFlight(): void {
+    this.verticalSpeed = this.airHeight = 0;
+    this.animator.hopTime = -1;
+    this.dog.setAirHeight(0);
+  }
+
+  private advanceFlight(dt: number): void {
+    const phase = this.animator.hopTime;
+    if (phase < 0) return;
+    if (phase >= 0.727) {
+      this.animator.hopTime = phase + dt >= 0.852 ? -1 : phase + dt;
+      return;
+    }
+    if (phase < 0.085) {
+      this.animator.hopTime += dt;
+      if (this.animator.hopTime < 0.085) return;
+      dt = this.animator.hopTime - 0.085;
+      this.verticalSpeed = this.launchSpeed = 6.03;
+    }
+    const gravity = 18.8;
+    this.airHeight += (this.verticalSpeed - gravity * dt / 2) * dt;
+    this.verticalSpeed -= gravity * dt;
+    this.animator.hopTime = 0.085 + 0.641 * clamp((1 - this.verticalSpeed / this.launchSpeed) / 2, 0, 1);
+  }
+
   setBoundary(boundary: PlayBoundary): void {
+    this.resetFlight();
     this.boundary = boundary;
     this.resolvePosition();
     this.syncModelToPosition();
@@ -88,6 +131,7 @@ export class DogController {
   }
 
   restoreState(state: DogControllerState): void {
+    this.resetFlight();
     this.position.copy(state.position);
     this.heading = state.heading;
     this.speed = state.speed;
@@ -100,6 +144,7 @@ export class DogController {
   }
 
   resetTo(position: THREE.Vector3, heading: number, camera: THREE.PerspectiveCamera): void {
+    this.resetFlight();
     this.position.copy(position);
     this.heading = heading;
     this.camYaw = heading;
@@ -155,10 +200,13 @@ export class DogController {
       }
     }
 
-    this.position.x = nx;
-    this.position.z = nz;
     const surface = this.surfaceOverride?.(nx, nz, dt) ?? null;
-    this.position.y = surface?.y ?? terrainHeight(nx, nz);
+    if (surface || !this.playground) {
+      this.resetFlight();
+      this.position.set(nx, surface?.y ?? terrainHeight(nx, nz), nz);
+    } else {
+      this.moveOnGround(nx, nz, dt);
+    }
 
     this.dog.group.position.copy(this.position);
     this.dog.group.rotation.y = this.heading - Math.PI / 2; // model faces +X
@@ -174,7 +222,8 @@ export class DogController {
       this.position.z += Math.sin(this.heading) * this.animator.rollLateral * dt;
       this.resolvePosition();
       const rollSurface = this.surfaceOverride?.(this.position.x, this.position.z, dt) ?? null;
-      this.position.y = rollSurface?.y ?? terrainHeight(this.position.x, this.position.z);
+      if (rollSurface) this.position.y = rollSurface.y;
+      else this.moveOnGround(this.position.x, this.position.z, 0);
       this.dog.group.position.copy(this.position);
     }
 
@@ -186,7 +235,30 @@ export class DogController {
     this.updateCamera(camera, dt);
   }
 
+  private moveOnGround(x: number, z: number, dt: number): void {
+    const previousHeight = this.airHeight;
+    this.advanceFlight(dt);
+    const feet = this.position.y + this.airHeight - previousHeight;
+    const contact = this.playground?.resolve(x, z, Math.max(this.position.y, feet), this.collisionRadius);
+    const floor = contact?.floor ?? terrainHeight(x, z);
+    const falling = this.position.y - floor > 0.18 && !this.animator.busy;
+    if (contact?.underLog) {
+      this.resetFlight();
+    } else if (feet > floor && (this.verticalSpeed !== 0 || previousHeight > 0 || falling)) {
+      this.airHeight = feet - floor;
+      if (this.animator.hopTime < 0 || this.animator.hopTime >= 0.727) this.animator.hopTime = 0.41;
+    } else if (this.verticalSpeed < 0 || previousHeight > 0) {
+      this.airHeight = this.verticalSpeed = 0;
+      this.animator.hopTime = 0.727;
+    } else {
+      this.airHeight = 0;
+    }
+    this.position.set(contact?.x ?? x, floor + this.airHeight, contact?.z ?? z);
+    this.dog.setAirHeight(this.airHeight);
+  }
+
   private updateCamera(camera: THREE.PerspectiveCamera, dt?: number): void {
+    const followY = this.position.y - Math.min(this.airHeight, 0.85);
     const portrait = clamp((1.15 - camera.aspect) / 0.55, 0, 1);
     const camDist = this.camDist * (1 + portrait * 0.16);
     const camHeight = (2.34 + portrait * 0.45 + this.speed * 0.06) * this.dog.profile.scale;
@@ -194,13 +266,13 @@ export class DogController {
     const behindX = this.position.x - Math.sin(this.camYaw) * camDist + Math.cos(this.camYaw) * shoulder;
     const behindZ = this.position.z - Math.cos(this.camYaw) * camDist - Math.sin(this.camYaw) * shoulder;
     const groundY = terrainHeight(behindX, behindZ);
-    const desired = new THREE.Vector3(behindX, Math.max(this.position.y + camHeight, groundY + 1.6), behindZ);
+    const desired = new THREE.Vector3(behindX, Math.max(followY + camHeight, groundY + 1.6), behindZ);
     this.camPos.lerp(desired, dt === undefined ? 1 : damp(0, 1, 4, dt));
 
     const lookAhead = 0.35 * this.dog.profile.scale;
     const lookAt = new THREE.Vector3(
       this.position.x + Math.sin(this.camYaw) * lookAhead,
-      this.position.y + this.camLookAtY,
+      followY + this.camLookAtY,
       this.position.z + Math.cos(this.camYaw) * lookAhead,
     );
     this.camTarget.lerp(lookAt, dt === undefined ? 1 : damp(0, 1, 8, dt));

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { makeRng } from '../core/utils';
 
-type Finish = 'wood' | 'siding' | 'stone' | 'trail' | 'fabric' | 'earth';
+type Finish = 'wood' | 'siding' | 'stone' | 'trail' | 'fabric' | 'earth' | 'bark' | 'plank' | 'endgrain';
 const maps = new Map<Finish, THREE.CanvasTexture>();
 
 function pattern(finish: Finish): THREE.CanvasTexture {
@@ -21,7 +21,26 @@ function pattern(finish: Finish): THREE.CanvasTexture {
       const offset = (row * size + col) * 4;
       const grain = 2.5 * Math.sin(along * 2 + 4 * Math.sin(across * 3)) + Math.cos(along * 7 + across * 2);
       let value = 202 + 12 * grain + (rng() - 0.5) * 86;
-      if (wood) {
+      if (finish === 'bark') {
+        const warp = along + 0.025 * Math.sin(across * 2 + along * 6) + 0.009 * Math.sin(across * 7 + along * 13);
+        const ridge = warp * 26 + 1.6 * Math.sin(along * 11 + Math.sin(across)) + 0.36 * Math.sin(across * 13 + along * 31);
+        const fissure = (0.5 + 0.5 * Math.cos(ridge)) ** 6;
+        value = 214 - 123 * fissure + 28 * Math.sin(warp * 8) + 19 * Math.sin(warp * 74) + (rng() - 0.5) * 74;
+      } else if (finish === 'plank') {
+        const knotX = Math.sin(along - 1.49) * 1.7;
+        const knotY = Math.sin(across - 2.6 + 0.5 * Math.cos(along));
+        const knot = Math.exp(-9 * (knotX ** 2 + knotY ** 2));
+        const line = across + 0.054 * Math.sin(along * 2 + across * 3) + 0.016 * grain + knotY * knot * 2.8;
+        value = 215 + 18 * Math.cos(line * 13) - 55 * (0.5 + 0.5 * Math.sin(line * 26)) ** 6
+          + 10 * Math.cos(line * 91) - 105 * knot ** 3 + (rng() - 0.5) * 46;
+      } else if (finish === 'endgrain') {
+        const dx = col / size - 0.47, dy = row / size - 0.52;
+        const angle = Math.atan2(dy, dx);
+        const distance = Math.hypot(dx, dy) * (1 + 0.03 * Math.sin(angle * 5) + 0.012 * Math.sin(angle * 13));
+        const rings = distance * 210 + Math.sin(distance * 42) + 0.24 * grain;
+        value = 230 - 92 * (0.5 + Math.sin(rings) * 0.5) ** 4 + 14 * Math.sin(rings * 0.44) + (rng() - 0.5) * 47;
+        if (distance > 0.21 && Math.sin(angle * 4 + 0.07 * Math.sin(distance * 48)) > 0.9996) value *= 0.35;
+      } else if (wood) {
         const rings = across * 43 + grain + Math.sin(across * 17);
         value = 215 + 15 * Math.sin(rings) + 13 * Math.sin(rings * 3) + 24 * (rng() - 0.5);
         if (finish === 'siding') {
@@ -40,6 +59,23 @@ function pattern(finish: Finish): THREE.CanvasTexture {
     }
   }
   context.putImageData(image, 0, 0);
+  if (finish === 'bark' || finish === 'plank') {
+    const bark = finish === 'bark';
+    if (!bark) context.transform(0, 1, 1, 0, 0, 0);
+    for (let index = 0; index < 3100; index++) {
+      const start = rng() * size;
+      const top = rng() * size;
+      const length = 4 + rng() ** 3 * (bark ? 66 : 172);
+      const offset = (rng() - 0.5) * (bark ? 11 : 4);
+      context.fillStyle = rng() > 0.55 ? 'rgba(255,255,255,0.28)' : 'rgba(26,22,17,0.38)';
+      context.beginPath();
+      context.moveTo(start, top);
+      context.lineTo(start + offset, top + length * 0.45);
+      context.lineTo(start + offset * 0.7, top + length);
+      context.lineTo(start + offset + rng() * (bark ? 4 : 1.5), top + length * 0.41);
+      context.fill();
+    }
+  }
   if (finish === 'earth' || finish === 'trail' || finish === 'stone') {
     for (let index = 0; index < 6500; index++) {
       const radius = 0.3 + rng() ** 4 * (finish === 'trail' ? 4.5 : 2.5);
@@ -59,9 +95,24 @@ function pattern(finish: Finish): THREE.CanvasTexture {
 export function surface(finish: Finish, color: THREE.ColorRepresentation): THREE.MeshStandardMaterial {
   const map = pattern(finish);
   return new THREE.MeshStandardMaterial({
-    color, map, bumpMap: map, bumpScale: finish === 'fabric' ? 0.002 : finish === 'trail' ? 0.038 : 0.012,
+    color, map, bumpMap: map, bumpScale: finish === 'fabric' ? 0.002 : finish === 'bark' ? 0.065 : finish === 'trail' ? 0.038 : 0.012,
     roughness: finish === 'wood' ? 0.72 : 0.94,
   });
+}
+
+export function barkGeometry(top: number, bottom: number, height: number): THREE.CylinderGeometry {
+  const shape = new THREE.CylinderGeometry(top, bottom, height, 32, 9);
+  const points = shape.attributes.position;
+  for (let index = 0; index < points.count; index++) {
+    const x = points.getX(index), z = points.getZ(index);
+    const along = points.getY(index) / height;
+    const angle = Math.atan2(z, x);
+    const bulge = 1 + 0.062 * Math.sin(angle * 5 + along) + 0.034 * Math.sin(angle * 11 - along * 4)
+      + 0.026 * Math.cos(angle * 16) + 0.03 * Math.sin(along * 8 + angle * 2);
+    points.setXYZ(index, x * bulge, points.getY(index), z * bulge);
+  }
+  shape.computeVertexNormals();
+  return shape;
 }
 
 export function weatheredRock(detail = 2): THREE.BufferGeometry {

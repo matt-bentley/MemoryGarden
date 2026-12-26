@@ -42,6 +42,16 @@ The Vite configuration uses relative asset paths so the build works from GitHub 
 | Editor mode | `` ` `` (backtick) | hold 🐾 (top-right) 1.5s |
 | Close overlays | Esc | tap outside |
 
+### Free play
+
+Use **Space** or **JUMP** while moving. A running start carries you farther. You can land on raised surfaces, stop, and jump again.
+
+- Near the photo arch, clear the flower-lined fences, bounce off the trampoline, nudge the beach ball, or jump through the tyre. Bump the tyre to set it swinging.
+- By the woodland side, jump the fallen trunks, dive into the autumn leaves, or run through the hollow log. The two stumps beside it lead up to the roof.
+- Look for the wooden launch deck on the grassy hill, the flower beds by the wheelbarrow, and the spinning sprinkler near the pond. Jump a puddle to stay dry or run through it to leave muddy pawprints.
+
+The play equipment clears away during minigames and returns when you finish.
+
 ### Gameplay loop
 
 1. **Sniff anywhere** → if no memory is underfoot, a **scent ping** fires: a large expanding golden ring + vertical light beam appears at the *nearest unfound memory*, with a chime and a toast hint. This is the core search mechanic.

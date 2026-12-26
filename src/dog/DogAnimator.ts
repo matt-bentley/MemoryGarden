@@ -20,7 +20,7 @@ export class DogAnimator {
   private speedFactor = 0;
   private lean = 0;
   private attention = 0;
-  private hopTime = -1;
+  hopTime = -1;
   action: DogAction = 'idle';
   private actionTime = 0;
   private actionDuration = 0;
@@ -44,10 +44,6 @@ export class DogAnimator {
     this.actionTime = 0;
     this.actionDuration = duration;
     return true;
-  }
-
-  hop(): void {
-    if (!this.busy && !this.jumpProgress && this.hopTime < 0) this.hopTime = 0;
   }
 
   get busy(): boolean {
@@ -76,10 +72,6 @@ export class DogAnimator {
       }
     } else {
       this.action = this.speedFactor > 0.03 ? 'walk' : 'idle';
-    }
-    if (this.hopTime >= 0) {
-      this.hopTime += dt;
-      if (this.hopTime >= 0.852 || this.jumpProgress > 0) this.hopTime = -1;
     }
     const jumping = !this.busy && (this.jumpProgress > 0 || this.hopTime >= 0);
     const jump = this.hopTime >= 0 ? this.hopTime / 0.852 : clamp(this.jumpProgress, 0, 1);
@@ -118,7 +110,10 @@ export class DogAnimator {
     spine.scale.x *= bodyWidth;
     head.scale.x /= bodyWidth;
     for (const leg of legs) leg.scale.z *= legLength;
-    for (const ear of ears) ear.scale.z *= earLength;
+    for (const [index, ear] of ears.entries()) {
+      ear.scale.z *= earLength;
+      ear.rotateY((index ? -1 : 1) * Math.sin(jump * Math.PI) * (0.32 + 0.12 * Math.sin(this.time * 25)));
+    }
     tail.scale.x *= tailFluff;
     tail.scale.z *= tailFluff;
     tail.rotateZ(this.wagBoost * 0.32 * Math.sin(this.time * 18));
@@ -159,8 +154,6 @@ export class DogAnimator {
     }
     let stretch = 1 + 0.082 * Math.sin(jump * Math.PI);
     if (this.hopTime >= 0) {
-      const flight = clamp((this.hopTime - 0.085) / 0.642, 0, 1);
-      body.position.y += 3.87 * flight * (1 - flight);
       stretch -= 0.14 * Math.sin(Math.PI * clamp(this.hopTime / 0.085, 0, 1));
       stretch -= 0.13 * Math.sin(Math.PI * clamp((this.hopTime - 0.727) / 0.125, 0, 1));
     }

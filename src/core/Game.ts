@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { pondDepth, WATER_LEVEL } from './utils';
 import { Sky, sunDirection } from '../world/Sky';
 import { Garden } from '../world/Garden';
+import { Playground } from '../world/Playground';
 import { Flora } from '../world/Flora';
 import { WoodlandTrail } from '../world/WoodlandTrail';
 import { Critters } from '../world/Critters';
@@ -25,7 +26,7 @@ import { DogGallery } from '../ui/DogGallery';
 import { WoodlandRaceMenu, formatRaceTime } from '../ui/WoodlandRaceMenu';
 import { Doghouse } from '../world/Doghouse';
 import { TagGame } from '../dog/TagGame';
-import { MiniGameSpotPicker } from '../minigames/MiniGameSpotPicker';
+import { MiniGameSpotPicker, type ColliderCircle } from '../minigames/MiniGameSpotPicker';
 import { FetchMemoryRibbonGame } from '../minigames/FetchMemoryRibbonGame';
 import { HideAndSniffGame } from '../minigames/HideAndSniffGame';
 import { DigDashGame } from '../minigames/DigDashGame';
@@ -57,9 +58,10 @@ export class Game {
   private routeEastEdge = Math.max(...this.woodlandRoute.samples.map(sample => sample.position.x)) + 4.4;
   private routeReserved = (x: number, z: number): boolean => x < this.routeEastEdge && this.woodlandRoute.project(x, z).distance < 4.4;
   private doghouse = new Doghouse();
-  private worldReserved = (x: number, z: number): boolean => this.routeReserved(x, z) || this.doghouse.reserves(x, z);
+  private playground = new Playground();
+  private worldReserved = (x: number, z: number): boolean => this.routeReserved(x, z) || this.doghouse.reserves(x, z) || this.playground.reserves(x, z);
   private garden = new Garden(this.woodlandRoute.gateDistances.map(distance => this.woodlandRoute.worldAt(distance)));
-  private flora = new Flora(this.worldReserved);
+  private flora = new Flora((x, z) => this.worldReserved(x, z) || AgilityCourseGame.reservesFallback(x, z));
   private woodlandTrail = new WoodlandTrail(this.woodlandRoute, this.flora.colliders);
   private critters = new Critters();
   private particles = new Particles();
@@ -68,6 +70,7 @@ export class Game {
   private dog: Dog;
   private controller: DogController;
   private companions = new Map<number, CompanionDog>();
+  private readonly companionColliders: ColliderCircle[] = [];
   private companionGroup = new THREE.Group();
   private dogConfigStore = new DogConfigStore();
   private dogRoster = this.dogConfigStore.load();
@@ -112,6 +115,7 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 700);
 
     this.flora.colliders.push(this.doghouse.collider);
+    this.companionColliders.push(...this.flora.colliders, ...this.playground.companionColliders);
     this.dog = new Dog(resolveDogProfile(this.activeDogConfig));
 
     // Golden hour atmosphere — warmed to match the cream-paper UI
@@ -137,6 +141,7 @@ export class Game {
     this.scene.add(
       this.sky.group,
       this.garden.group,
+      this.playground.group,
       this.doghouse.group,
       this.woodlandTrail.group,
       this.flora.group,
@@ -204,7 +209,7 @@ export class Game {
   }
 
   private setupMiniGames(): void {
-    const spotPicker = new MiniGameSpotPicker(this.flora.colliders, this.routeReserved);
+    const spotPicker = new MiniGameSpotPicker(this.flora.colliders, this.worldReserved);
     const callbacks: MiniGameCallbacks = {
       onWin: (message, position) => {
         this.addTreat();
@@ -374,7 +379,7 @@ export class Game {
       case 'jump':
       case 'bow':
         if (this.uiOpen || this.activeMiniGame?.isActive || this.tagGame.isActive) return;
-        if (action === 'jump') this.controller.animator.hop();
+        if (action === 'jump') this.controller.hop();
         else this.controller.animator.play('bow', 1.1);
         break;
       case 'sniff': {
@@ -545,7 +550,7 @@ export class Game {
       const prior = previous.get(slot === previousPlayer ? active : slot);
       const profile = resolveDogProfile(dogs[slot]);
       const spawn = prior?.position ?? this.companionSpawn(slot, occupied);
-      const friend = new CompanionDog(profile, this.flora.colliders, spawn, this.explorationBoundary);
+      const friend = new CompanionDog(profile, this.companionColliders, spawn, this.explorationBoundary);
       if (!prior) occupied.push(friend.position);
       friend.heading = prior?.heading ?? Math.atan2(this.controller.position.x - spawn.x, this.controller.position.z - spawn.z);
       friend.onBark = () => this.audio.woof(1 / profile.scale);
@@ -566,7 +571,7 @@ export class Game {
         const distance = (offset === 0 ? 3.8 : 2.6) + ring * 2;
         spawn.set(position.x + Math.sin(angle) * distance, 0, position.z + Math.cos(angle) * distance);
         if (this.explorationBoundary.clearanceAt(spawn.x, spawn.z, 0.6) < 0) continue;
-        if (this.flora.colliders.some(hit => Math.hypot(spawn.x - hit.x, spawn.z - hit.z) < hit.r + 0.6)) continue;
+        if (this.playground.reserves(spawn.x, spawn.z) || this.flora.colliders.some(hit => Math.hypot(spawn.x - hit.x, spawn.z - hit.z) < hit.r + 0.6)) continue;
         if (occupied.every(other => Math.hypot(spawn.x - other.x, spawn.z - other.z) >= 1.6)) return spawn;
       }
     }
@@ -709,9 +714,21 @@ export class Game {
     this.input.update();
     this.updateDoghouseInteraction();
     const uiOpen = this.uiOpen;
-    this.hud.root.classList.toggle('in-game', this.tagGame.isActive || !!this.activeMiniGame?.isActive);
+    const inGame = this.tagGame.isActive || !!this.activeMiniGame?.isActive;
+    this.hud.root.classList.toggle('in-game', inGame);
+    if (this.playground.group.visible === inGame) {
+      this.playground.group.visible = !inGame;
+      this.companionColliders.length = this.flora.colliders.length;
+      if (!inGame) this.companionColliders.push(...this.playground.companionColliders);
+    }
+    this.controller.playground = inGame ? undefined : this.playground;
     if (!uiOpen && !this.tagGame.playerFrozen && !this.activeMiniGame?.playerFrozen) {
       this.controller.update(dt, this.input, this.camera);
+      if (!inGame) {
+        this.playground.updateCamera(this.controller.position, this.camera);
+        this.playground.toys.update(dt, this.controller, this.audio, this.companionColliders);
+        this.playground.effects.update(dt, this.controller, this.audio, this.particles);
+      }
     }
 
     this.critters.update(dt, this.time);
