@@ -4,6 +4,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { terrainHeight, GARDEN_RADIUS, makeRng, WATER_LEVEL } from '../core/utils';
 import { sunDirection } from './Sky';
 import { Canopy } from './Canopy';
+import { cacheReflection } from './WaterReflection';
 
 /** Rolling low-poly terrain with a winding path and a picket-fence-ish hedge boundary. */
 export class Garden {
@@ -209,14 +210,7 @@ export class Garden {
     });
     this.waterMaterial = water.material as THREE.ShaderMaterial;
     this.waterMaterial.uniforms.uRipples.value = this.ripples;
-    const reflect = water.onBeforeRender.bind(water);
-    water.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
-      const distance = camera.position.distanceTo(water.position);
-      const weight = !renderer.getRenderTarget() && renderer.extensions.has('EXT_color_buffer_float')
-        ? 1 - THREE.MathUtils.smoothstep(distance, 17, 25) : 0;
-      this.waterMaterial.uniforms.uReflection.value = weight;
-      if (weight > 0) reflect(renderer, scene, camera, geometry, material, group);
-    };
+    cacheReflection(water, 17, 25);
     water.rotation.x = -Math.PI / 2;
     water.position.set(14, WATER_LEVEL, -13);
     water.renderOrder = 1;

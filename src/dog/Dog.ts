@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { DogCoat } from './DogCoat';
-import { bambiConfig, defaultDogConfig, DOG_BREED_LIST, resolveDogProfile, type DogBreedId, type DogProfile } from './DogConfig';
+import { bambiConfig, defaultDogConfig, resolveDogProfile, type DogBreedId, type DogProfile } from './DogConfig';
 
 export type { DogProfile } from './DogConfig';
 
@@ -46,9 +46,9 @@ export class Dog {
   private readonly shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   profile: DogProfile;
 
-  static async preload(): Promise<void> {
+  static async preload(breeds: DogBreedId[]): Promise<void> {
     const loader = new GLTFLoader();
-    await Promise.all(DOG_BREED_LIST.map(async ({ id }) => {
+    await Promise.all([...new Set(breeds)].map(async id => {
       if (models.has(id)) return;
       const asset = await loader.loadAsync(`${import.meta.env.BASE_URL}${id}-game.glb`);
       models.set(id, asset);

@@ -14,6 +14,7 @@ import { DogGalleryPreview } from '../dog/DogGalleryPreview';
 import { DogController } from '../dog/DogController';
 import { CompanionDog } from '../dog/CompanionDog';
 import { Input } from './Input';
+import { AdaptiveResolution } from './AdaptiveResolution';
 import { AudioManager } from './AudioManager';
 import { SaveStore, type MemoryData } from './SaveStore';
 import { MemoryManager } from '../memories/MemoryManager';
@@ -46,6 +47,8 @@ export class Game {
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
   private clock = new THREE.Clock();
+  private resolution = new AdaptiveResolution();
+  private lastDraw = -Infinity;
   private time = 0;
   private onCover = true;
   private waders: { last: THREE.Vector3; wet: boolean; distance: number }[] = [];
@@ -73,7 +76,7 @@ export class Game {
   private readonly companionColliders: ColliderCircle[] = [];
   private companionGroup = new THREE.Group();
   private dogConfigStore = new DogConfigStore();
-  private dogRoster = this.dogConfigStore.load();
+  private dogRoster: DogRoster;
 
   private input: Input;
   private audio = new AudioManager();
@@ -102,7 +105,8 @@ export class Game {
   private lastProxBand = 0;
   private doghouseLatched = false;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, roster: DogRoster) {
+    this.dogRoster = roster;
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -135,6 +139,20 @@ export class Game {
     sun.shadow.bias = -0.00016;
     sun.shadow.normalBias = 0.035;
     sun.shadow.radius = 1.5;
+    sun.shadow.autoUpdate = false;
+    const shadowPosition = new THREE.Vector3();
+    let shadowTime = -Infinity;
+    this.scene.onBeforeRender = renderer => {
+      if (renderer.getRenderTarget()) return;
+      const now = performance.now();
+      const position = this.dog.group.position;
+      const interval = this.controller.speed > 0.1 ? 30 : 48;
+      if (now - shadowTime >= interval || position.distanceToSquared(shadowPosition) > 0.01) {
+        sun.shadow.needsUpdate = true;
+        shadowPosition.copy(position);
+        shadowTime = now;
+      }
+    };
     this.dogRim.target = this.dogRimTarget;
     this.scene.add(sun, this.dogRim, this.dogRimTarget);
 
@@ -613,7 +631,10 @@ export class Game {
     this.dog.group.visible = false;
     this.dogRim.visible = false;
     this.dogGalleryPreview.show(this.activeDogConfig, this.doghouse.previewPosition);
-    this.dogGallery.show(this.dogRoster, config => this.dogGalleryPreview.portrait(this.renderer, config));
+    this.dogGallery.show(this.dogRoster, async config => {
+      await Dog.preload([config.breedId]);
+      return this.dogGalleryPreview.portrait(this.renderer, config);
+    });
   }
 
   private closeDogGallery(): void {
@@ -643,6 +664,7 @@ export class Game {
   private onResize(): void {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * this.resolution.scale);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
 
@@ -701,7 +723,8 @@ export class Game {
   }
 
   private tick(): void {
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const elapsed = this.clock.getDelta();
+    const dt = Math.min(elapsed, 0.05);
     this.time += dt;
     this.sky.update(dt);
     this.garden.update(this.time);
@@ -714,6 +737,13 @@ export class Game {
     this.input.update();
     this.updateDoghouseInteraction();
     const uiOpen = this.uiOpen;
+    if (document.body.classList.contains('touch')) {
+      const previous = this.resolution.scale;
+      this.resolution.sample(uiOpen ? 0 : elapsed);
+      if (previous !== this.resolution.scale) {
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * this.resolution.scale);
+      }
+    }
     const inGame = this.tagGame.isActive || !!this.activeMiniGame?.isActive;
     this.hud.root.classList.toggle('in-game', inGame);
     if (this.playground.group.visible === inGame) {
@@ -783,6 +813,8 @@ export class Game {
     }
     this.lastProxBand = band;
 
+    if (uiOpen && !this.dogGallery.isOpen && this.time - this.lastDraw < 0.03) return;
+    this.lastDraw = this.time;
     if (this.dogGallery.isOpen) this.dogGalleryPreview.update(dt, this.time, this.camera);
     else this.updateDogRim();
     this.renderer.render(this.scene, this.camera);

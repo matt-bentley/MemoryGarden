@@ -98,10 +98,22 @@ export class DogGallery {
     this.bindEvents();
   }
 
-  show(roster: DogRoster, portrait: (config: DogConfig) => string): void {
+  show(roster: DogRoster, portrait: (config: DogConfig) => Promise<string>): void {
     for (const breed of DOG_BREED_LIST) {
-      const image = this.overlay.querySelector<HTMLImageElement>(`[data-breed="${breed.id}"] img`)!;
-      if (!image.hasAttribute('src')) image.src = portrait(breed.defaults);
+      const button = this.overlay.querySelector<HTMLButtonElement>(`[data-breed="${breed.id}"]`)!;
+      const image = button.querySelector('img')!;
+      if (image.hasAttribute('src') || button.hasAttribute('aria-busy')) continue;
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      button.title = 'Loading...';
+      portrait(breed.defaults).then(url => {
+        image.src = url;
+        button.disabled = false;
+        button.title = breed.description;
+      }).catch(error => {
+        console.error('Could not load breed', breed.id, error);
+        button.title = 'Reopen the album to retry';
+      }).finally(() => button.removeAttribute('aria-busy'));
     }
     this.roster = structuredClone(roster);
     this.selectedSlot = roster.active;
@@ -190,7 +202,7 @@ export class DogGallery {
       const target = event.target as HTMLElement;
       if (this.selectedSlot < FIRST_CUSTOM) return;
       const breedButton = target.closest<HTMLButtonElement>('[data-breed]');
-      if (breedButton) {
+      if (breedButton && !breedButton.disabled) {
         event.preventDefault();
         const name = this.draft.name;
         this.draft = defaultDogConfig(breedButton.dataset.breed as DogBreedId);

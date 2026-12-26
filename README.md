@@ -145,7 +145,7 @@ src/
 
 - **Hybrid rendering:** the 3D world is three.js; all menus/overlays/HUD are plain DOM+CSS on top of the canvas. Don't build UI in WebGL.
 - **Live cover:** the selected dog poses in the garden before play starts. The camera, idle pose, sky and wind animate, but gameplay and audio wait for **Enter garden**.
-- **Rendering budget:** grass is grouped into 10-unit patches for camera culling, with fewer tufts on coarse-pointer devices. The pond uses a 384px planar reflection near the shore, fading to sky-tinted water by 25 units from the pond centre. Devices without floating-point render targets use the cheaper water shader path throughout.
+- **Rendering budget:** grass is grouped into 10-unit patches for camera culling, with fewer tufts on coarse-pointer devices. The pond uses a cached 384px planar reflection near the shore, fading to sky-tinted water by 25 units from the pond centre. Devices without floating-point render targets use the cheaper water shader path throughout. See [performance measurements and checks](PERFORMANCE.md) for the shadow, dog detail and adaptive mobile resolution policies.
 - **No physics engine.** Collision = circle pushes (`Flora.colliders`, hedge radius). Height = analytic `terrainHeight(x, z)` sampled anywhere. The terrain mesh, object placement and `pondDepth` use the same function. Land minigames still avoid the pond.
 - **Frame-rate independence:** all smoothing uses `damp()`/`dampAngle()` (exponential), never raw lerp-per-frame.
 - **Dog assets:** `public/*-game.glb` are the five rigged exports from 3DDemo. Preserve clip, bone and material names when replacing them. Each dog has its own skeleton; unedited coat geometry is shared. Course jumps use the existing obstacle progress to drive the Jump clip.

@@ -69,6 +69,7 @@ export class Flora {
     this.group.add(this.foliage);
     this.scatterTrees(rng);
     this.scatterBushes(rng);
+    this.batchPlants();
     this.scatterFlowers(rng);
     this.scatterGrass(rng);
     this.scatterGroundCover(rng);
@@ -77,6 +78,36 @@ export class Flora {
 
   update(time: number): void {
     this.breeze.value = time;
+  }
+
+  private batchPlants(): void {
+    const patches = new Map<string, THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[]>();
+    this.group.updateMatrixWorld(true);
+    for (const plant of [...this.group.children]) {
+      if (plant === this.foliage) continue;
+      const patch = `${Math.floor(plant.position.x / 16)},${Math.floor(plant.position.z / 16)}`;
+      plant.traverse(part => {
+        if (!(part instanceof THREE.Mesh)) return;
+        const key = `${patch}:${part.geometry.id}`;
+        const parts = patches.get(key) ?? [];
+        parts.push(part);
+        patches.set(key, parts);
+      });
+      this.group.remove(plant);
+    }
+    for (const parts of patches.values()) {
+      const first = parts[0];
+      const material = first.material.clone();
+      material.color.set(0xffffff);
+      const batch = new THREE.InstancedMesh(first.geometry, material, parts.length);
+      batch.castShadow = true;
+      batch.receiveShadow = first.receiveShadow;
+      parts.forEach((part, index) => {
+        batch.setMatrixAt(index, part.matrixWorld);
+        batch.setColorAt(index, part.material.color);
+      });
+      this.group.add(batch);
+    }
   }
 
   private dressCrown(mesh: THREE.Mesh, color: string, radius: number): void {
@@ -99,6 +130,7 @@ export class Flora {
     const trunkGeo = gardenTrunk();
     const branchGeo = new THREE.CylinderGeometry(0.058, 0.164, 1, 10);
     const leafGeo = new THREE.IcosahedronGeometry(1.08, 1);
+    const blossomGeo = new THREE.IcosahedronGeometry(0.16, 1);
     const coniferGeo = firBoughs();
     const trunkMats = ['#937154', '#a57e59', '#856346'].map(color => surface('bark', color));
     const leafPalettes = [
@@ -178,7 +210,6 @@ export class Flora {
         tree.add(crownTop);
 
         if (isBlossom) {
-          const blossomGeo = new THREE.IcosahedronGeometry(0.16, 1);
           for (let blossomIndex = 0; blossomIndex < 24; blossomIndex++) {
             const blossom = new THREE.Mesh(
               blossomGeo,

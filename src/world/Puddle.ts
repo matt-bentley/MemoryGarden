@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { terrainHeight } from '../core/utils';
 import { sunDirection } from './Sky';
+import { cacheReflection } from './WaterReflection';
 
 const width = 1.45;
 const depth = 0.97;
@@ -110,14 +111,7 @@ export class Puddle {
     this.material.transparent = true;
     this.material.depthWrite = false;
     this.material.uniforms.uWakes.value = this.wakes;
-    const reflect = this.water.onBeforeRender.bind(this.water);
-    this.water.onBeforeRender = (renderer, scene, camera, shape, material, group) => {
-      const distance = camera.position.distanceTo(this.water.position);
-      const weight = this.nearby && !renderer.getRenderTarget() && renderer.extensions.has('EXT_color_buffer_float')
-        ? 1 - THREE.MathUtils.smoothstep(distance, 9.5, 12) : 0;
-      if (weight > 0) reflect(renderer, scene, camera, shape, material, group);
-      this.material.uniforms.uReflection.value = weight;
-    };
+    cacheReflection(this.water, 9.5, 12, () => this.nearby);
   }
 
   update(dt: number, position: THREE.Vector3, grounded: boolean): boolean {

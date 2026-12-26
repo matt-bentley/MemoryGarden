@@ -2,6 +2,7 @@ import './ui/styles.css';
 import { createElement, PawPrint } from 'lucide';
 import { Game } from './core/Game';
 import { Dog } from './dog/Dog';
+import { DogConfigStore } from './dog/DogConfigStore';
 
 const app = document.getElementById('app')!;
 
@@ -23,15 +24,16 @@ let game: Game;
 async function prepareGarden(): Promise<void> {
   play.disabled = true;
   play.lastChild!.textContent = 'Loading dogs...';
+  const roster = new DogConfigStore().load();
   try {
-    await Dog.preload();
+    await Dog.preload(roster.dogs.map(dog => dog.breedId));
   } catch (error) {
     console.error('Could not load dog models', error);
     play.lastChild!.textContent = 'Retry loading dogs';
     play.disabled = false;
     return;
   }
-  game = new Game(app);
+  game = new Game(app, roster);
   (window as unknown as { game: Game }).game = game;
   play.lastChild!.textContent = 'Enter garden';
   play.disabled = false;

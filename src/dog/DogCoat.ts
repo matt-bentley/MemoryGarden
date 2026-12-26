@@ -1,6 +1,28 @@
 import * as THREE from 'three';
 import { DOG_BREEDS, type DogColors, type DogProfile } from './DogConfig';
 
+const reducedIndices = new WeakMap<THREE.BufferGeometry, THREE.BufferAttribute | null>();
+
+function prepareDetail(geometry: THREE.BufferGeometry): void {
+  if (reducedIndices.has(geometry) || !geometry.index || typeof Worker === 'undefined') return;
+  reducedIndices.set(geometry, null);
+  const position = geometry.attributes.position;
+  if (!(position instanceof THREE.BufferAttribute) || !(position.array instanceof Float32Array)) return;
+  try {
+    const worker = new Worker(new URL('./coat.worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }: MessageEvent<Uint32Array | null>) => {
+      if (data) reducedIndices.set(geometry, new THREE.BufferAttribute(data, 1));
+      worker.terminate();
+    };
+    worker.onerror = () => worker.terminate();
+    const indices = new Uint32Array(geometry.index.array);
+    const positions = position.array.slice();
+    worker.postMessage({ indices, positions }, [indices.buffer, positions.buffer]);
+  } catch {
+    return;
+  }
+}
+
 export class DogCoat {
   private readonly mesh: THREE.SkinnedMesh;
   private readonly original: THREE.BufferGeometry;
@@ -16,7 +38,6 @@ export class DogCoat {
     model.traverse(node => {
       if (!(node instanceof THREE.SkinnedMesh)) return;
       node.castShadow = true;
-      node.frustumCulled = false;
       meshes.set(node.material.name, node);
     });
     const collar = meshes.get('Cherry leather')!;
@@ -25,6 +46,32 @@ export class DogCoat {
     this.nose = nose.material = nose.material.clone();
     this.mesh = meshes.get('Apricot and cream')!;
     this.original = this.mesh.geometry;
+    if (!this.original.boundingSphere) this.original.computeBoundingSphere();
+    const animatedBounds = this.original.boundingSphere!.clone();
+    animatedBounds.radius *= 1.6;
+    for (const part of meshes.values()) {
+      part.boundingSphere = animatedBounds;
+      part.frustumCulled = true;
+      part.castShadow = part === this.mesh || part === nose || part === collar;
+    }
+    prepareDetail(this.original);
+    const center = new THREE.Vector3();
+    let fullIndex: THREE.BufferAttribute | null;
+    const reduce = () => {
+      const geometry = this.mesh.geometry;
+      fullIndex = geometry.index;
+      const reduced = reducedIndices.get(this.original);
+      if (reduced) geometry.setIndex(reduced);
+    };
+    const restore = () => this.mesh.geometry.setIndex(fullIndex);
+    this.mesh.onBeforeShadow = reduce;
+    this.mesh.onAfterShadow = restore;
+    this.mesh.onBeforeRender = (renderer, _scene, camera) => {
+      center.setFromMatrixPosition(this.mesh.matrixWorld);
+      if (renderer.getRenderTarget() || center.distanceToSquared(camera.position) > 81) reduce();
+      else fullIndex = this.mesh.geometry.index;
+    };
+    this.mesh.onAfterRender = restore;
     this.defaults = DOG_BREEDS[profile.breedId].defaults.colors;
     this.colors = this.defaults;
     this.spottedEars = profile.breedId === 'dalmatian';

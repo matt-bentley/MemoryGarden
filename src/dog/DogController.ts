@@ -32,6 +32,7 @@ export class DogController {
   private camYaw = this.heading;
   private camPos = new THREE.Vector3();
   private camTarget = new THREE.Vector3();
+  private readonly cameraPoint = new THREE.Vector3();
   private colliders: { x: number; z: number; r: number }[];
   private readonly collisionRadius: number;
   private readonly camDist: number;
@@ -266,16 +267,16 @@ export class DogController {
     const behindX = this.position.x - Math.sin(this.camYaw) * camDist + Math.cos(this.camYaw) * shoulder;
     const behindZ = this.position.z - Math.cos(this.camYaw) * camDist - Math.sin(this.camYaw) * shoulder;
     const groundY = terrainHeight(behindX, behindZ);
-    const desired = new THREE.Vector3(behindX, Math.max(followY + camHeight, groundY + 1.6), behindZ);
-    this.camPos.lerp(desired, dt === undefined ? 1 : damp(0, 1, 4, dt));
+    this.cameraPoint.set(behindX, Math.max(followY + camHeight, groundY + 1.6), behindZ);
+    this.camPos.lerp(this.cameraPoint, dt === undefined ? 1 : damp(0, 1, 4, dt));
 
     const lookAhead = 0.35 * this.dog.profile.scale;
-    const lookAt = new THREE.Vector3(
+    this.cameraPoint.set(
       this.position.x + Math.sin(this.camYaw) * lookAhead,
       followY + this.camLookAtY,
       this.position.z + Math.cos(this.camYaw) * lookAhead,
     );
-    this.camTarget.lerp(lookAt, dt === undefined ? 1 : damp(0, 1, 8, dt));
+    this.camTarget.lerp(this.cameraPoint, dt === undefined ? 1 : damp(0, 1, 8, dt));
 
     camera.position.copy(this.camPos);
     camera.lookAt(this.camTarget);
