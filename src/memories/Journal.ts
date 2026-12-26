@@ -6,6 +6,8 @@ export class Journal {
   private panel: HTMLElement;
   onOpenMemory: ((m: MemoryData) => void) | null = null;
   onExport: (() => void) | null = null;
+  onReset: (() => Promise<void>) | null = null;
+  onDogs: (() => void) | null = null;
   onImport: ((file: File) => void) | null = null;
 
   constructor() {
@@ -30,6 +32,8 @@ export class Journal {
       <div class="footer-row" style="margin-top:18px">
         <button class="pill-btn secondary" data-act="export">Share garden 📤</button>
         <button class="pill-btn secondary" data-act="import">Load garden 📥</button>
+        <button class="pill-btn secondary" data-act="dogs">Dog album</button>
+        <button class="pill-btn danger" data-act="reset">Reset everything</button>
         <button class="pill-btn" data-act="close">Close</button>
       </div>
     `;
@@ -59,6 +63,31 @@ export class Journal {
     }
 
     this.panel.querySelector('[data-act="close"]')!.addEventListener('pointerdown', () => this.close());
+    this.panel.querySelector('[data-act="dogs"]')!.addEventListener('click', () => this.onDogs?.());
+    this.panel.querySelector('[data-act="reset"]')!.addEventListener('click', () => {
+      this.panel.innerHTML = `
+        <h2>Reset everything?</h2>
+        <p class="reset-warning">This permanently deletes all memories, photos, stories, added dogs, treats and race records from this browser. The original garden, Ziggy and Bambi will return.</p>
+        <div class="footer-row">
+          <button class="pill-btn secondary" data-act="cancel">Cancel</button>
+          <button class="pill-btn secondary" data-act="backup">Export memories</button>
+          <button class="pill-btn danger" data-act="erase">Delete all and reset</button>
+        </div>`;
+      const cancel = this.panel.querySelector<HTMLButtonElement>('[data-act="cancel"]')!;
+      cancel.addEventListener('click', () => this.show(memories));
+      cancel.focus();
+      this.panel.querySelector('[data-act="backup"]')!.addEventListener('click', () => this.onExport?.());
+      const erase = this.panel.querySelector<HTMLButtonElement>('[data-act="erase"]')!;
+      erase.addEventListener('click', async () => {
+        erase.disabled = true;
+        try {
+          await this.onReset?.();
+        } catch {
+          erase.disabled = false;
+          this.panel.querySelector('.reset-warning')!.textContent = 'Reset failed. Check browser storage permissions before trying again.';
+        }
+      });
+    });
     this.panel.querySelector('[data-act="export"]')!.addEventListener('pointerdown', () => this.onExport?.());
     this.panel.querySelector('[data-act="import"]')!.addEventListener('pointerdown', () => {
       const input = document.createElement('input');

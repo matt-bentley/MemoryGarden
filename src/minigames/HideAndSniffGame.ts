@@ -100,7 +100,7 @@ export class HideAndSniffGame implements MiniGame {
     const pulse = dist < WARM_DIST ? 1.15 + Math.sin(time * 6) * 0.12 : 1 + Math.sin(time * 3) * 0.08;
     this.clueRing.visible = dist < WARM_DIST;
     this.clueRing.scale.setScalar(pulse);
-    this.clueRing.rotation.z = time * 0.7;
+    this.clueRing.rotation.y = Math.sin(time * 1.2) * 0.1;
 
     const companion = this.getCompanion();
     companion.position.copy(this.hidePos);
@@ -156,7 +156,23 @@ export class HideAndSniffGame implements MiniGame {
       new THREE.MeshBasicMaterial({ color: '#7e9160', transparent: true, opacity: 0.55 }),
     );
     inner.rotation.x = Math.PI / 2;
-    this.clueRing.add(ring, inner);
+    const prints = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 16),
+      new THREE.MeshBasicMaterial({ color: '#ffe3a5', transparent: true, opacity: 0.85, depthWrite: false }), 30);
+    const stamp = new THREE.Object3D();
+    stamp.rotation.x = -Math.PI / 2;
+    for (let index = 0; index < 6; index++) {
+      const angle = index * Math.PI / 3;
+      for (let part = 0; part < 5; part++) {
+        const across = part ? (part - 2.5) * 0.092 : 0;
+        const radius = part ? 0.94 + Math.abs(across) * 0.48 : 1.135;
+        stamp.position.set(radius * Math.sin(angle) + across * Math.cos(angle), 0.015,
+          radius * Math.cos(angle) - across * Math.sin(angle));
+        stamp.scale.setScalar(part ? 0.042 : 0.114);
+        stamp.updateMatrix();
+        prints.setMatrixAt(index * 5 + part, stamp.matrix);
+      }
+    }
+    this.clueRing.add(ring, inner, prints);
   }
 
   private distance2d(a: THREE.Vector3, b: THREE.Vector3): number {

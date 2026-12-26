@@ -1,6 +1,7 @@
-export type DogBreedId = 'cavapoo' | 'labrador' | 'dachshund' | 'corgi' | 'poodle';
+export type DogBreedId = 'cavapoo' | 'cockapoo' | 'dachshund' | 'dalmatian' | 'border-collie';
 
 export interface DogColors {
+  collar: string;
   body: string;
   accent: string;
   marking: string;
@@ -9,6 +10,7 @@ export interface DogColors {
 }
 
 export interface DogBuild {
+  size: number;
   bodyWidth: number;
   legLength: number;
   earLength: number;
@@ -22,173 +24,95 @@ export interface DogConfig {
   build: DogBuild;
 }
 
-export type DogEarStyle = 'drop' | 'short-drop' | 'upright';
-export type DogTailStyle = 'plume' | 'straight' | 'curl';
+export interface DogProfile extends DogConfig {
+  scale: number;
+}
+
+type BuildLimits = Record<keyof DogBuild, [number, number]>;
 
 export interface DogBreedDefinition {
   id: DogBreedId;
   name: string;
   description: string;
   scale: number;
-  bodyLength: number;
-  headScale: [number, number, number];
-  muzzleScale: [number, number, number];
-  earStyle: DogEarStyle;
-  tailStyle: DogTailStyle;
   defaults: DogConfig;
-}
-
-export interface DogProfile {
-  name: string;
-  breedId: DogBreedId;
-  bodyColor: string;
-  earColor: string;
-  markingColor: string;
-  noseColor: string;
-  pawColor: string;
-  scale: number;
-  bodyLengthMult: number;
-  earLengthMult: number;
-  bodyWidthMult: number;
-  tailFluffMult: number;
-  legLengthMult: number;
-  headScale: [number, number, number];
-  muzzleScale: [number, number, number];
-  earStyle: DogEarStyle;
-  tailStyle: DogTailStyle;
+  limits: BuildLimits;
 }
 
 export const DOG_COLOR_SWATCHES = {
-  body: ['#d18645', '#d4b88c', '#d7c2a1', '#a96f45', '#4f352b', '#e5dfd2'],
-  accent: ['#c47838', '#b48b64', '#8c5a3c', '#4a342d', '#d8c4a5', '#ece5d8'],
-  marking: ['#fffdf7', '#ead8bd', '#d6b891', '#8b654b', '#5b4034'],
-  nose: ['#2d211d', '#4a3027', '#6b422f'],
-  paws: ['#fffdf7', '#ead8bd', '#d6b891', '#8b654b', '#5b4034'],
+  collar: ['#248977', '#ffb9d1', '#c8343d', '#315994', '#e8a12d', '#794981'],
+  body: ['#e78437', '#f6b974', '#67351f', '#423943', '#fffaf5', '#a96f45'],
+  accent: ['#d06329', '#e09f5f', '#67351f', '#423943', '#241e26', '#fffaf5'],
+  marking: ['#fff1e0', '#fffaf5', '#e88b37', '#8b654b', '#241e26'],
+  nose: ['#201b1e', '#482825', '#6b422f'],
+  paws: ['#fff1e0', '#fffaf5', '#e88b37', '#8b654b', '#241e26'],
 } as const;
 
-const BREED_DATA: Record<DogBreedId, Omit<DogBreedDefinition, 'defaults'>> = {
-  cavapoo: {
-    id: 'cavapoo', name: 'Cavapoo', description: 'Floppy, fluffy and full of bounce', scale: 1,
-    bodyLength: 1,
-    headScale: [0.98, 1, 0.95], muzzleScale: [0.95, 0.75, 1.1], earStyle: 'drop', tailStyle: 'plume',
-  },
-  labrador: {
-    id: 'labrador', name: 'Labrador', description: 'Sturdy, gentle and ready to explore', scale: 1.08,
-    bodyLength: 1.06,
-    headScale: [1.08, 0.96, 1.02], muzzleScale: [1.2, 0.72, 1.05], earStyle: 'short-drop', tailStyle: 'straight',
-  },
-  dachshund: {
-    id: 'dachshund', name: 'Dachshund', description: 'Long, low and fearlessly curious', scale: 0.88,
-    bodyLength: 1.38,
-    headScale: [0.94, 0.92, 0.88], muzzleScale: [1.28, 0.62, 0.86], earStyle: 'drop', tailStyle: 'straight',
-  },
-  corgi: {
-    id: 'corgi', name: 'Corgi', description: 'Small legs, big ears, enormous spirit', scale: 0.86,
-    bodyLength: 1.08,
-    headScale: [1.05, 0.96, 1], muzzleScale: [1.05, 0.7, 1], earStyle: 'upright', tailStyle: 'curl',
-  },
-  poodle: {
-    id: 'poodle', name: 'Poodle', description: 'Elegant curls and springy long legs', scale: 0.98,
-    bodyLength: 0.96,
-    headScale: [0.92, 1.08, 0.9], muzzleScale: [1.12, 0.68, 0.9], earStyle: 'drop', tailStyle: 'plume',
-  },
-};
+function breed(id: DogBreedId, name: string, description: string, scale: number, pup: string,
+  colors: DogColors, limits: Partial<BuildLimits> = {}): DogBreedDefinition {
+  return {
+    id, name, description, scale,
+    defaults: { breedId: id, name: pup, colors, build: { size: 1, bodyWidth: 1, legLength: 1, earLength: 1, tailFluff: 1 } },
+    limits: { size: [0.6, 1.3], bodyWidth: [0.86, 1.14], legLength: [0.88, 1.12], earLength: [0.8, 1.16], tailFluff: [0.76, 1.24], ...limits },
+  };
+}
 
-const DEFAULTS: Record<DogBreedId, Omit<DogConfig, 'breedId'>> = {
-  cavapoo: {
-    name: 'Ziggy',
-    colors: { body: '#d18645', accent: '#c47838', marking: '#fffdf7', nose: '#2d211d', paws: '#fffdf7' },
-    build: { bodyWidth: 1, legLength: 1.2, earLength: 1, tailFluff: 1 },
-  },
-  labrador: {
-    name: 'Maple',
-    colors: { body: '#d7c2a1', accent: '#b48b64', marking: '#ead8bd', nose: '#2d211d', paws: '#ead8bd' },
-    build: { bodyWidth: 1.08, legLength: 1.1, earLength: 0.72, tailFluff: 0.62 },
-  },
-  dachshund: {
-    name: 'Frankie',
-    colors: { body: '#a96f45', accent: '#4a342d', marking: '#d6b891', nose: '#2d211d', paws: '#8b654b' },
-    build: { bodyWidth: 0.9, legLength: 0.72, earLength: 1.08, tailFluff: 0.55 },
-  },
-  corgi: {
-    name: 'Biscuit',
-    colors: { body: '#d18645', accent: '#c47838', marking: '#fffdf7', nose: '#2d211d', paws: '#fffdf7' },
-    build: { bodyWidth: 1.12, legLength: 0.76, earLength: 0.82, tailFluff: 0.72 },
-  },
-  poodle: {
-    name: 'Clover',
-    colors: { body: '#e5dfd2', accent: '#d8c4a5', marking: '#fffdf7', nose: '#4a3027', paws: '#fffdf7' },
-    build: { bodyWidth: 0.84, legLength: 1.34, earLength: 1.08, tailFluff: 1.18 },
-  },
-};
-
-export const DOG_BREEDS = Object.fromEntries(
-  (Object.keys(BREED_DATA) as DogBreedId[]).map((id) => {
-    const defaults: DogConfig = { breedId: id, ...DEFAULTS[id], colors: { ...DEFAULTS[id].colors }, build: { ...DEFAULTS[id].build } };
-    return [id, { ...BREED_DATA[id], defaults }];
+export const DOG_BREEDS: Record<DogBreedId, DogBreedDefinition> = {
+  cavapoo: breed('cavapoo', 'Cavapoo', 'Golden curls and a fluffy tail', 1, 'Ziggy', {
+    collar: '#248977', body: '#e78437', accent: '#d06329', marking: '#fff1e0', nose: '#482825', paws: '#fff1e0',
   }),
-) as Record<DogBreedId, DogBreedDefinition>;
+  cockapoo: breed('cockapoo', 'Cockerpoo', 'Honey curls and long ringlets', 1, 'Bambi', {
+    collar: '#ffb9d1', body: '#f6b974', accent: '#e09f5f', marking: '#fff4e3', nose: '#482825', paws: '#fff4e3',
+  }, { earLength: [0.82, 1.12] }),
+  dachshund: breed('dachshund', 'Dachshund', 'Long, low and fearlessly curious', 0.92, 'Frankie', {
+    collar: '#e8a12d', body: '#67351f', accent: '#67351f', marking: '#e88b37', nose: '#391e19', paws: '#e88b37',
+  }, { legLength: [0.94, 1.16], earLength: [0.84, 1.08], tailFluff: [0.88, 1.16] }),
+  dalmatian: breed('dalmatian', 'Dalmatian', 'Spotted coat and long legs', 1.07, 'Domino', {
+    collar: '#c8343d', body: '#fffaf5', accent: '#fffaf5', marking: '#241e26', nose: '#201b1e', paws: '#fffaf5',
+  }, { legLength: [0.86, 1.08], tailFluff: [0.88, 1.16] }),
+  'border-collie': breed('border-collie', 'Border Collie', 'White ruff and a feathered tail', 1.04, 'Fern', {
+    collar: '#e8a12d', body: '#423943', accent: '#423943', marking: '#fffaf5', nose: '#281e24', paws: '#fffaf5',
+  }, { earLength: [0.92, 1.08] }),
+};
 
 export const DOG_BREED_LIST = Object.values(DOG_BREEDS);
 
 export function defaultDogConfig(breedId: DogBreedId = 'cavapoo'): DogConfig {
-  const config = DOG_BREEDS[breedId].defaults;
-  return { ...config, colors: { ...config.colors }, build: { ...config.build } };
+  return cloneDogConfig(DOG_BREEDS[breedId].defaults);
 }
 
 export function cloneDogConfig(config: DogConfig): DogConfig {
   return { ...config, colors: { ...config.colors }, build: { ...config.build } };
 }
 
+export function bambiConfig(): DogConfig {
+  const bambi = defaultDogConfig('cockapoo');
+  bambi.build.size = 0.85;
+  return bambi;
+}
+
 export function resolveDogProfile(config: DogConfig): DogProfile {
   const safe = sanitizeDogConfig(config);
-  const breed = DOG_BREEDS[safe.breedId];
-  return {
-    name: safe.name,
-    breedId: safe.breedId,
-    bodyColor: safe.colors.body,
-    earColor: safe.colors.accent,
-    markingColor: safe.colors.marking,
-    noseColor: safe.colors.nose,
-    pawColor: safe.colors.paws,
-    scale: breed.scale,
-    bodyLengthMult: breed.bodyLength,
-    earLengthMult: safe.build.earLength,
-    bodyWidthMult: safe.build.bodyWidth,
-    tailFluffMult: safe.build.tailFluff,
-    legLengthMult: safe.build.legLength,
-    headScale: breed.headScale,
-    muzzleScale: breed.muzzleScale,
-    earStyle: breed.earStyle,
-    tailStyle: breed.tailStyle,
-  };
+  return { ...safe, scale: DOG_BREEDS[safe.breedId].scale * safe.build.size };
 }
 
 export function sanitizeDogConfig(value: unknown): DogConfig {
   const input = isRecord(value) ? value : {};
-  const breedId = input.breedId === 'beagle'
-    ? 'dachshund'
-    : isBreedId(input.breedId) ? input.breedId : 'cavapoo';
-  const fallback = defaultDogConfig(breedId);
+  const breedId = isBreedId(input.breedId) ? input.breedId : 'cavapoo';
+  const config = defaultDogConfig(breedId);
   const colors = isRecord(input.colors) ? input.colors : {};
   const build = isRecord(input.build) ? input.build : {};
-  return {
-    breedId,
-    name: sanitizeName(input.name, fallback.name),
-    colors: {
-      body: color(colors.body, fallback.colors.body),
-      accent: color(colors.accent, fallback.colors.accent),
-      marking: color(colors.marking, fallback.colors.marking),
-      nose: color(colors.nose, fallback.colors.nose),
-      paws: color(colors.paws, fallback.colors.paws),
-    },
-    build: {
-      bodyWidth: finiteClamp(build.bodyWidth, 0.78, 1.18, fallback.build.bodyWidth),
-      legLength: finiteClamp(build.legLength, 0.72, 1.38, fallback.build.legLength),
-      earLength: finiteClamp(build.earLength, 0.62, 1.28, fallback.build.earLength),
-      tailFluff: finiteClamp(build.tailFluff, 0.55, 1.25, fallback.build.tailFluff),
-    },
-  };
+  if (typeof input.name === 'string') config.name = input.name.trim().replace(/\s+/g, ' ').slice(0, 24) || config.name;
+  for (const key of Object.keys(config.colors) as (keyof DogColors)[]) {
+    const color = colors[key];
+    if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) config.colors[key] = color.toLowerCase();
+  }
+  for (const key of Object.keys(config.build) as (keyof DogBuild)[]) {
+    const [min, max] = DOG_BREEDS[breedId].limits[key];
+    const amount = build[key];
+    if (typeof amount === 'number' && Number.isFinite(amount)) config.build[key] = Math.min(max, Math.max(min, amount));
+  }
+  return config;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -196,23 +120,5 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isBreedId(value: unknown): value is DogBreedId {
-  return typeof value === 'string' && value in BREED_DATA;
-}
-
-function sanitizeName(value: unknown, fallback: string): string {
-  if (typeof value !== 'string') return fallback;
-  const name = value.trim().replace(/\s+/g, ' ').slice(0, 24);
-  return name || fallback;
-}
-
-function color(value: unknown, fallback: string): string {
-  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
-    ? value.toLowerCase()
-    : fallback;
-}
-
-function finiteClamp(value: unknown, min: number, max: number, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? Math.min(max, Math.max(min, value))
-    : fallback;
+  return typeof value === 'string' && Object.hasOwn(DOG_BREEDS, value);
 }

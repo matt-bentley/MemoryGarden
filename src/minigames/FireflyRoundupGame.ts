@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surface } from '../world/Surfaces';
 import { GARDEN_RADIUS, terrainHeight } from '../core/utils';
 import type { MiniGame, MiniGameAction, MiniGameCallbacks, MiniGameStatus } from './MiniGameTypes';
 import { MiniGameSpotPicker } from './MiniGameSpotPicker';
@@ -158,8 +159,8 @@ export class FireflyRoundupGame implements MiniGame {
   }
 
   private buildLantern(): void {
-    const frameMat = new THREE.MeshStandardMaterial({ color: '#6f5a3e', roughness: 0.88 });
-    const baseMat = new THREE.MeshStandardMaterial({ color: '#7e9160', roughness: 0.9 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: '#85542f', metalness: 0.54, roughness: 0.35 });
+    const baseMat = surface('stone', '#97937f');
     const glowMat = new THREE.MeshBasicMaterial({
       color: '#ffe7a0',
       transparent: true,
@@ -175,9 +176,18 @@ export class FireflyRoundupGame implements MiniGame {
     post.castShadow = true;
     const hook = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 8, 20, Math.PI), frameMat);
     hook.position.set(0.26, 1.5, 0);
-    hook.rotation.z = Math.PI / 2;
-    const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 1), glowMat);
-    lamp.position.set(0.52, 1.25, 0);
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.42, 8), glowMat);
+    lamp.position.set(0.54, 1.13, 0);
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.29, 0.16, 8), frameMat);
+    shade.position.set(0.54, 1.42, 0);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.247, 0.18, 0.1, 8), frameMat);
+    rim.position.set(0.54, 0.875, 0);
+    const ribs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.014, 0.019, 0.46, 8), frameMat, 8);
+    for (let index = 0; index < 8; index++) {
+      const angle = index * Math.PI / 4;
+      ribs.setMatrixAt(index, new THREE.Matrix4().makeTranslation(0.54 + 0.207 * Math.cos(angle), 1.13, 0.207 * Math.sin(angle)));
+    }
+    this.lantern.add(shade, rim, ribs);
     const light = new THREE.PointLight('#ffd873', 3.2, 7, 2);
     light.position.copy(lamp.position);
 
@@ -248,6 +258,12 @@ export class FireflyRoundupGame implements MiniGame {
     gradient.addColorStop(1, 'rgba(255,205,65,0)');
     context.fillStyle = gradient;
     context.fillRect(0, 0, 64, 64);
+    context.fillStyle = 'rgba(255,255,240,0.74)';
+    for (const side of [-1, 1]) {
+      context.beginPath();
+      context.ellipse(32 + side * 9, 23, 4, 10, side * 0.82, 0, Math.PI * 2);
+      context.fill();
+    }
     return new THREE.CanvasTexture(canvas);
   }
 

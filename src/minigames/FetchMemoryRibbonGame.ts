@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { silkRibbon, surface } from '../world/Surfaces';
 import { terrainHeight } from '../core/utils';
 import type { MiniGame, MiniGameCallbacks, MiniGameStatus } from './MiniGameTypes';
 import { MiniGameSpotPicker } from './MiniGameSpotPicker';
@@ -87,8 +88,8 @@ export class FetchMemoryRibbonGame implements MiniGame {
       return;
     }
 
-    this.ribbon.rotation.y += dt * 1.8;
-    this.ribbon.position.y = terrainHeight(this.ribbonPos.x, this.ribbonPos.z) + 0.45 + Math.sin(time * 4) * 0.12;
+    this.ribbon.rotation.y = 0.7 * Math.sin(time * 2.1);
+    this.ribbon.position.y = terrainHeight(this.ribbonPos.x, this.ribbonPos.z) + 0.06;
 
     const companionPos = this.getCompanionPosition();
     this.returnRing.position.copy(this.groundPos(companionPos));
@@ -132,17 +133,19 @@ export class FetchMemoryRibbonGame implements MiniGame {
   }
 
   private buildRibbon(): void {
-    const mat = new THREE.MeshStandardMaterial({ color: '#e0913a', roughness: 0.55, metalness: 0.05 });
-    const hiMat = new THREE.MeshStandardMaterial({ color: '#fbf3df', roughness: 0.7 });
+    const mat = new THREE.MeshStandardMaterial({ color: '#ffcd60', roughness: 0.31, metalness: 0.52 });
+    const hiMat = surface('wood', '#fbf3df');
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.9, 8), hiMat);
     pole.position.y = 0.35;
     pole.castShadow = true;
-    const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 0.58), mat);
-    cloth.position.set(0.07, 0.72, 0.24);
-    cloth.rotation.z = -0.22;
-    cloth.castShadow = true;
+    const cloth = silkRibbon(0.93, 0.34, '#e74e29');
+    cloth.position.y = 0.78;
+    const streamer = silkRibbon(0.72, 0.135, '#ffae24');
+    streamer.position.y = 0.68;
+    streamer.rotation.set(0.2, -0.49, -0.38);
+    this.ribbon.add(streamer);
     const knot = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), mat);
-    knot.position.set(0.05, 0.72, -0.08);
+    knot.position.set(0, 0.94, 0);
     knot.castShadow = true;
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(0.8, 0.025, 8, 48),

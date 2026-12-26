@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Dog } from './Dog';
 import { DogAnimator } from './DogAnimator';
 import { Input } from '../core/Input';
-import { terrainHeight, dampAngle, damp, clamp } from '../core/utils';
+import { terrainHeight, dampAngle, damp, clamp, pondDepth } from '../core/utils';
 import { CirclePlayBoundary, type PlayBoundary } from '../core/PlayBoundary';
 
 export interface DogSurfaceOverride {
@@ -24,8 +24,8 @@ export interface DogControllerState {
 export class DogController {
   dog: Dog;
   animator: DogAnimator;
-  position = new THREE.Vector3(0, 0, 6);
-  heading = Math.PI * 0.32; // open toward the path and companion
+  position = new THREE.Vector3(3.5, terrainHeight(3.5, 6), 6);
+  heading = 0.61;
   speed = 0;
   private moveTime = 0;
   private camYaw = this.heading;
@@ -54,11 +54,11 @@ export class DogController {
     this.boundary = boundary;
     const s = dog.profile.scale;
     this.collisionRadius = 0.35 * s;
-    this.camDist = 5.7 * s;
-    this.camLookAtY = 1.1 * s;
+    this.camDist = 5.25 * s;
+    this.camLookAtY = 1.26 * s;
     this.camPos.set(
       this.position.x - Math.sin(this.camYaw) * this.camDist,
-      this.position.y + 3 * s,
+      this.position.y + 2.34 * s,
       this.position.z - Math.cos(this.camYaw) * this.camDist,
     );
     this.camTarget.set(this.position.x, this.position.y + this.camLookAtY, this.position.z);
@@ -99,7 +99,7 @@ export class DogController {
     this.syncModelToPosition();
   }
 
-  resetTo(position: THREE.Vector3, heading: number): void {
+  resetTo(position: THREE.Vector3, heading: number, camera: THREE.PerspectiveCamera): void {
     this.position.copy(position);
     this.heading = heading;
     this.camYaw = heading;
@@ -110,6 +110,7 @@ export class DogController {
     this.resolvePosition();
     this.position.y = terrainHeight(this.position.x, this.position.z);
     this.syncModelToPosition();
+    this.updateCamera(camera);
   }
 
   update(dt: number, input: Input, camera: THREE.PerspectiveCamera): void {
@@ -117,15 +118,19 @@ export class DogController {
     const my = input.moveY;
     const mag = clamp(Math.hypot(mx, my), 0, 1);
     const moving = mag > 0.05 && !this.animator.busy;
+    let turn = 0;
 
     if (moving) {
       this.moveTime += dt;
       // Ramp from walk to run after 2s of continuous movement
       const runT = this.racePace ? 1 : clamp((this.moveTime - 2.0) / 1.0, 0, 1);
       const runningSpeed = this.racePace ? this.raceSpeed : this.maxSpeed;
-      const targetSpeed = (this.walkSpeed + (runningSpeed - this.walkSpeed) * runT) * mag;
+      const drag = 1 - pondDepth(this.position.x, this.position.z) * 1.15;
+      const targetSpeed = (this.walkSpeed + (runningSpeed - this.walkSpeed) * runT) * mag * drag;
       // Move relative to camera yaw: up on stick = away from camera
       const targetHeading = Math.atan2(-mx, -my) + this.camYaw;
+      const delta = targetHeading - this.heading;
+      turn = Math.atan2(Math.sin(delta), Math.cos(delta));
       this.heading = dampAngle(this.heading, targetHeading, 10, dt);
       this.speed = this.racePace ? targetSpeed : damp(this.speed, targetSpeed, 6, dt);
     } else {
@@ -140,14 +145,6 @@ export class DogController {
     const bounded = this.boundary.clampPoint(nx, nz, this.collisionRadius);
     nx = bounded.x;
     nz = bounded.z;
-    // Pond is a no-go (paws stay dry)
-    const pondDist = Math.hypot(nx - 14, nz + 13);
-    if (pondDist < 7.6) {
-      const pushX = (nx - 14) / pondDist;
-      const pushZ = (nz + 13) / pondDist;
-      nx = 14 + pushX * 7.6;
-      nz = -13 + pushZ * 7.6;
-    }
     // Tree/bush colliders
     for (const c of this.colliders) {
       const d = Math.hypot(nx - c.x, nz - c.z);
@@ -168,7 +165,8 @@ export class DogController {
     this.dog.group.rotation.z = dampAngle(this.dog.group.rotation.z, surface?.pitch ?? 0, surface ? 26 : 12, dt);
     this.animator.jumpProgress = surface?.jumpProgress ?? 0;
 
-    this.animator.update(dt, this.speed / this.maxSpeed);
+    const facingCamera = Math.max(0, -Math.cos(this.heading - this.camYaw));
+    this.animator.update(dt, this.speed / this.maxSpeed, turn, facingCamera);
 
     // Sideways scoot during roll (perpendicular to heading)
     if (this.animator.rollLateral) {
@@ -185,17 +183,19 @@ export class DogController {
     if (moving && this.speed > 1) {
       this.camYaw = dampAngle(this.camYaw, this.heading, 1.6, dt);
     }
+    this.updateCamera(camera, dt);
+  }
+
+  private updateCamera(camera: THREE.PerspectiveCamera, dt?: number): void {
     const portrait = clamp((1.15 - camera.aspect) / 0.55, 0, 1);
     const camDist = this.camDist * (1 + portrait * 0.16);
-    const camHeight = (3 + portrait * 0.4) * this.dog.profile.scale;
-    const shoulder = (0.55 - portrait * 0.15) * this.dog.profile.scale;
+    const camHeight = (2.34 + portrait * 0.45 + this.speed * 0.06) * this.dog.profile.scale;
+    const shoulder = this.racePace ? 0 : (0.55 - portrait * 0.15) * this.dog.profile.scale;
     const behindX = this.position.x - Math.sin(this.camYaw) * camDist + Math.cos(this.camYaw) * shoulder;
     const behindZ = this.position.z - Math.cos(this.camYaw) * camDist - Math.sin(this.camYaw) * shoulder;
     const groundY = terrainHeight(behindX, behindZ);
     const desired = new THREE.Vector3(behindX, Math.max(this.position.y + camHeight, groundY + 1.6), behindZ);
-    this.camPos.x = damp(this.camPos.x, desired.x, 4, dt);
-    this.camPos.y = damp(this.camPos.y, desired.y, 4, dt);
-    this.camPos.z = damp(this.camPos.z, desired.z, 4, dt);
+    this.camPos.lerp(desired, dt === undefined ? 1 : damp(0, 1, 4, dt));
 
     const lookAhead = 0.35 * this.dog.profile.scale;
     const lookAt = new THREE.Vector3(
@@ -203,9 +203,7 @@ export class DogController {
       this.position.y + this.camLookAtY,
       this.position.z + Math.cos(this.camYaw) * lookAhead,
     );
-    this.camTarget.x = damp(this.camTarget.x, lookAt.x, 8, dt);
-    this.camTarget.y = damp(this.camTarget.y, lookAt.y, 8, dt);
-    this.camTarget.z = damp(this.camTarget.z, lookAt.z, 8, dt);
+    this.camTarget.lerp(lookAt, dt === undefined ? 1 : damp(0, 1, 8, dt));
 
     camera.position.copy(this.camPos);
     camera.lookAt(this.camTarget);
@@ -219,14 +217,6 @@ export class DogController {
       const bounded = this.boundary.clampPoint(nx, nz, this.collisionRadius);
       nx = bounded.x;
       nz = bounded.z;
-
-      const pondDist = Math.hypot(nx - 14, nz + 13);
-      if (pondDist < 7.6) {
-        const pushX = pondDist > 0.001 ? (nx - 14) / pondDist : 1;
-        const pushZ = pondDist > 0.001 ? (nz + 13) / pondDist : 0;
-        nx = 14 + pushX * 7.6;
-        nz = -13 + pushZ * 7.6;
-      }
 
       for (const collider of this.colliders) {
         const distance = Math.hypot(nx - collider.x, nz - collider.z);

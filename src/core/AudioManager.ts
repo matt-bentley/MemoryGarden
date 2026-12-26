@@ -101,18 +101,60 @@ export class AudioManager {
     }
   }
 
+  splash(strength: number): void {
+    if (this.muted || strength <= 0) return;
+    this.noiseBurst(0.12 + strength * 0.19, 1150 + Math.random() * 420, 0.32 * strength);
+    this.noiseBurst(0.16, 390, 0.22 * strength);
+    this.tone(310 + Math.random() * 140, 0.083, { gain: 0.045 * strength, slideTo: 920 });
+  }
+
   dig(): void {
     this.noiseBurst(0.16, 300, 0.22);
   }
 
   woof(pitchScale = 1): void {
-    if (!this.ctx) return;
-    // Yappy small-dog bark: sharp attack, higher fundamental with harmonic layer
-    const p = pitchScale;
-    this.tone(480 * p, 0.13, { type: 'sawtooth', gain: 0.10, attack: 0.003, slideTo: 320 * p });
-    this.tone(960 * p, 0.10, { type: 'square', gain: 0.05, attack: 0.003, slideTo: 600 * p });
-    // Breathy noise burst for the "air" in the bark
-    this.noiseBurst(0.08, 1800 * p, 0.07);
+    const ctx = this.ctx;
+    if (!ctx || !this.master || this.muted) return;
+    const pitch = pitchScale * (0.94 + Math.random() * 0.12);
+    const duration = 0.22 + Math.random() * 0.055;
+    const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * duration), ctx.sampleRate);
+    const samples = buffer.getChannelData(0);
+    let phase = 0;
+    let jitter = 1;
+    let pressure = 1;
+    for (let index = 0; index < samples.length; index++) {
+      const progress = index / samples.length;
+      const rise = Math.min(1, progress / 0.13);
+      const frequency = pitch * (235 + 175 * rise) * Math.exp(-1.03 * progress);
+      phase += frequency * jitter / ctx.sampleRate;
+      if (phase >= 1) {
+        phase -= 1;
+        jitter = 0.92 + Math.random() * 0.16;
+        pressure = 0.55 + Math.random() * 0.45;
+      }
+      const pulse = phase < 0.58 ? Math.sin(Math.PI * phase / 0.58) ** 2 : 0;
+      const breath = (Math.random() * 2 - 1) * (0.11 + 0.23 * (1 - rise) + 0.22 * progress);
+      const envelope = Math.min(1, progress * 55) * (1 - progress ** 1.7) ** 2;
+      samples[index] = envelope * (pressure * (pulse - 0.29) + breath);
+    }
+
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const now = ctx.currentTime;
+    const resonance = (open: number, closed: number, gain: number) => {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.value = 2.5;
+      filter.frequency.setValueAtTime(open * pitch, now);
+      filter.frequency.exponentialRampToValueAtTime(closed * pitch, now + duration * 0.78);
+      const level = ctx.createGain();
+      level.gain.value = gain;
+      source.connect(filter).connect(level).connect(this.master!);
+    };
+    resonance(900, 425, 1.15);
+    resonance(1650, 990, 0.69);
+    resonance(3100, 2400, 0.26);
+    source.start(now);
   }
 
   reveal(): void {

@@ -20,10 +20,18 @@ export function terrainHeight(x: number, z: number): number {
     Math.sin((x + z) * 0.21 + 3.1) * 0.18
   );
   const pondDistance = Math.hypot(x - 14, z + 13);
-  if (pondDistance < 9) {
-    height = Math.min(height, -0.45 + (pondDistance / 9) * 0.55);
+  if (pondDistance < 10) {
+    const bank = clamp((pondDistance - 7) / 3, 0, 1);
+    const bed = -0.39 + 0.44 * Math.min(1, (pondDistance / 7) ** 2);
+    height = lerp(bed, height, bank * bank * (3 - 2 * bank));
   }
   return height;
+}
+
+export const WATER_LEVEL = -0.04;
+
+export function pondDepth(x: number, z: number): number {
+  return (x - 14) ** 2 + (z + 13) ** 2 < 49 ? Math.max(0, WATER_LEVEL - terrainHeight(x, z)) : 0;
 }
 
 export function clamp(v: number, min: number, max: number): number {

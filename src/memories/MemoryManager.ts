@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { moteTexture, soilMound, surface } from '../world/Surfaces';
 import { type MemoryData, SaveStore } from '../core/SaveStore';
-import { terrainHeight } from '../core/utils';
+import { pondDepth, terrainHeight } from '../core/utils';
 
 interface MemoryVisual {
   data: MemoryData;
@@ -9,6 +10,7 @@ interface MemoryVisual {
   sparkleMat: THREE.PointsMaterial;
   wisps: THREE.Mesh[];
   mound?: THREE.Mesh;
+  envelope: THREE.Group;
 }
 
 interface Ping {
@@ -54,15 +56,48 @@ export class MemoryManager {
     await this.store.delete(id);
     const idx = this.memories.findIndex((m) => m.data.id === id);
     if (idx >= 0) {
-      this.group.remove(this.memories[idx].group);
+      const visual = this.memories[idx].group;
+      this.group.remove(visual);
+      this.disposeVisual(visual);
       this.memories.splice(idx, 1);
     }
+  }
+
+  private disposeVisual(group: THREE.Object3D): void {
+    group.traverse(object => {
+      if (!(object instanceof THREE.Mesh || object instanceof THREE.Points)) return;
+      if (object instanceof THREE.InstancedMesh) object.dispose();
+      object.geometry.dispose();
+      object.material.dispose();
+    });
+  }
+
+  private makeEnvelope(): THREE.Group {
+    const envelope = new THREE.Group();
+    const paper = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.37, 0.035), surface('fabric', '#ffdfaa'));
+    const fold = new THREE.Shape();
+    fold.moveTo(-0.29, 0.185);
+    fold.lineTo(0, -0.035);
+    fold.lineTo(0.29, 0.185);
+    fold.closePath();
+    const flap = new THREE.Mesh(new THREE.ExtrudeGeometry(fold, { depth: 0.012, bevelEnabled: false }), surface('fabric', '#fff6d7'));
+    flap.position.z = 0.018;
+    const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.07, 0.026, 24),
+      new THREE.MeshStandardMaterial({ color: '#b52e1e', roughness: 0.36 }));
+    seal.rotation.x = Math.PI / 2;
+    seal.position.set(0, -0.025, 0.044);
+    const emboss = new THREE.Mesh(new THREE.TorusGeometry(0.049, 0.006, 6, 24),
+      new THREE.MeshStandardMaterial({ color: '#fcac54', metalness: 0.45 }));
+    emboss.position.set(0, -0.025, 0.058);
+    envelope.add(paper, flap, seal, emboss);
+    envelope.visible = false;
+    return envelope;
   }
 
   private addVisual(data: MemoryData): void {
     const g = new THREE.Group();
     const y = terrainHeight(data.x, data.z);
-    g.position.set(data.x, y, data.z);
+    g.position.set(data.x, y + pondDepth(data.x, data.z), data.z);
 
     // Sparkle particles hovering above the spot
     const count = 26;
@@ -78,7 +113,8 @@ export class MemoryManager {
     sparkGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const sparkleMat = new THREE.PointsMaterial({
       color: '#ffe9a8',
-      size: 0.09,
+      map: moteTexture(),
+      size: 0.16,
       transparent: true,
       opacity: 0,
       depthWrite: false,
@@ -107,16 +143,14 @@ export class MemoryManager {
     wisps.push(ring);
     g.add(ring);
 
-    const visual: MemoryVisual = { data, group: g, sparkles, sparkleMat, wisps };
+    const envelope = this.makeEnvelope();
+    g.add(envelope);
+    const visual: MemoryVisual = { data, group: g, sparkles, sparkleMat, wisps, envelope };
 
     if (data.buried && !data.found) {
       // Subtle disturbed-earth mound
-      const mound = new THREE.Mesh(
-        new THREE.SphereGeometry(0.5, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-        new THREE.MeshStandardMaterial({ color: '#8a6a48', roughness: 1 }),
-      );
-      mound.scale.y = 0.28;
-      mound.receiveShadow = true;
+      const mound = soilMound(Math.round(data.x * 100 + data.z * 71));
+      mound.scale.setScalar(0.78);
       g.add(mound);
       visual.mound = mound;
     }
@@ -131,6 +165,7 @@ export class MemoryManager {
     await this.store.save(v.data);
     if (v.mound) {
       v.group.remove(v.mound);
+      this.disposeVisual(v.mound);
       v.mound = undefined;
     }
     this.onReveal?.(v.data);
@@ -254,6 +289,13 @@ export class MemoryManager {
       const prox = Math.max(0, 1 - d / SCENT_RANGE);
       const isUnfound = !v.data.found;
       const effectiveProx = isUnfound ? prox : prox * 0.25; // found ones glow faintly
+      v.envelope.visible = isUnfound && !v.data.buried && prox > 0;
+      v.envelope.position.y = 1.12 + Math.sin(time * 1.9 + v.data.z) * 0.083;
+      v.envelope.rotation.set(-0.12, Math.atan2(dogPos.x - v.data.x, dogPos.z - v.data.z), 0.11 * Math.sin(time * 1.5));
+      v.envelope.scale.setScalar(THREE.MathUtils.smoothstep(prox, 0.02, 0.51));
+      v.sparkles.visible = prox > 0;
+      for (const wisp of v.wisps) wisp.visible = prox > 0;
+      if (!prox) continue;
 
       if (isUnfound && prox > bestProx) {
         bestProx = prox;

@@ -1,139 +1,94 @@
 import * as THREE from 'three';
 import { makeRng } from '../core/utils';
 
-/** Golden-hour gradient sky dome + drifting puffy clouds + sun disc. */
+export const sunDirection = new THREE.Vector3(0.6, 0.29, 0.88).normalize();
+
 export class Sky {
   group = new THREE.Group();
-  private clouds: THREE.Group[] = [];
+  private time = { value: 0 };
 
   constructor() {
-    // Gradient dome via vertex-colored shader
-    const skyGeo = new THREE.SphereGeometry(320, 24, 16);
-    const skyMat = new THREE.ShaderMaterial({
+    const rng = makeRng(8841);
+    const data = Uint8Array.from({ length: 256 * 256 }, () => rng() * 256);
+    const noise = new THREE.DataTexture(data, 256, 256, THREE.RedFormat);
+    noise.wrapS = noise.wrapT = THREE.RepeatWrapping;
+    noise.minFilter = noise.magFilter = THREE.LinearFilter;
+    noise.needsUpdate = true;
+
+    const material = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        topColor: { value: new THREE.Color('#8bbbd2') },
-        zenithColor: { value: new THREE.Color('#5f91bd') },
-        midColor: { value: new THREE.Color('#c9d2c4') },
-        botColor: { value: new THREE.Color('#df9c6c') },
-        horizonColor: { value: new THREE.Color('#f2c28d') },
-        sunGlowColor: { value: new THREE.Color('#ffd49a') },
-        sunDirection: { value: new THREE.Vector3(-140, 55, -260).normalize() },
+        uTime: this.time,
+        uNoise: { value: noise },
+        uSun: { value: sunDirection },
       },
       vertexShader: /* glsl */ `
-        varying vec3 vPos;
+        varying vec3 vDirection;
         void main() {
-          vPos = position;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vDirection = position;
+          gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
         }
       `,
       fragmentShader: /* glsl */ `
-        uniform vec3 topColor;
-        uniform vec3 zenithColor;
-        uniform vec3 midColor;
-        uniform vec3 botColor;
-        uniform vec3 horizonColor;
-        uniform vec3 sunGlowColor;
-        uniform vec3 sunDirection;
-        varying vec3 vPos;
+        uniform float uTime;
+        uniform sampler2D uNoise;
+        uniform vec3 uSun;
+        varying vec3 vDirection;
+
+        float landscape(vec2 point) {
+          float value = 0.0;
+          float weight = 0.52;
+          for (int octave = 0; octave < 6; octave++) {
+            value += weight * texture2D(uNoise, point / 256.0).r;
+            point = mat2(1.65, 1.24, -1.24, 1.65) * point;
+            weight *= 0.51;
+          }
+          return value;
+        }
+
         void main() {
-          vec3 direction = normalize(vPos);
-          float h = direction.y;
-          float upperBlend = smoothstep(-0.01, 0.3, h);
-          vec3 col = mix(midColor, topColor, upperBlend);
-          col = mix(botColor, col, smoothstep(-0.16, 0.025, h));
-
-          float horizon = exp(-abs(h) * 13.0);
-          col = mix(col, horizonColor, horizon * 0.48);
-          col = mix(col, zenithColor, smoothstep(0.36, 0.92, h) * 0.72);
-
-          float sunFacing = max(dot(direction, sunDirection), 0.0);
-          float broadGlow = pow(sunFacing, 9.0) * 0.22;
-          float tightGlow = pow(sunFacing, 70.0) * 0.5;
-          col = mix(col, sunGlowColor, broadGlow + tightGlow);
-
-          float dither = fract(sin(dot(direction.xz * 913.7, vec2(12.9898, 78.233))) * 43758.5453);
-          col += (dither - 0.5) / 255.0;
-          gl_FragColor = vec4(col, 1.0);
+          vec3 ray = normalize(vDirection);
+          float altitude = max(ray.y, 0.0);
+          float distanceToSun = length(ray - uSun);
+          float warmth = exp(-distanceToSun * 3.8);
+          vec3 sunlight = vec3(1.0, 0.58, 0.23);
+          vec3 horizon = vec3(1.0, 0.66, 0.38);
+          vec3 sky = mix(horizon, vec3(0.21, 0.55, 0.87), smoothstep(0.0, 0.36, altitude));
+          sky = mix(sky, vec3(0.036, 0.21, 0.52), smoothstep(0.25, 0.95, altitude));
+          sky += sunlight * warmth * 1.5;
+          if (altitude > 0.08) {
+            vec2 plane = ray.xz / (altitude + 0.06) * vec2(1.5, 2.8) + vec2(uTime * 0.018, 0.0);
+            float density = landscape(plane);
+            float edge = landscape(plane + uSun.xz * 0.1);
+            vec3 cloud = mix(vec3(0.55, 0.51, 0.53), vec3(1.45, 1.22, 0.91), clamp(0.72 + (density - edge) * 3.5, 0.0, 1.0));
+            cloud += sunlight * warmth;
+            sky = mix(sky, cloud, smoothstep(0.45, 0.66, density) * smoothstep(0.08, 0.22, altitude) * 0.88);
+          }
+          sky += sunlight * (1.8 * exp(-distanceToSun * 14.0) + 5.0 * exp(-distanceToSun * 48.0));
+          sky += vec3(12.0, 10.0, 6.0) * (1.0 - smoothstep(0.024, 0.027, distanceToSun));
+          if (ray.y < 0.26) {
+            vec2 bearing = normalize(ray.xz);
+            float ridge = 0.04 + 0.22 * landscape(bearing * 4.3);
+            float trees = texture2D(uNoise, bearing * 3.8).r * 0.014;
+            float woods = 0.01 + 0.17 * landscape(bearing * 6.2 + 34.0) + trees;
+            vec3 haze = sunlight * warmth * 0.78;
+            sky = mix(sky, vec3(0.44, 0.46, 0.48) + haze, 0.78 * smoothstep(-0.003, 0.003, ridge - ray.y));
+            sky = mix(sky, vec3(0.17, 0.29, 0.29) + haze, 0.86 * smoothstep(-0.002, 0.002, woods - ray.y));
+          }
+          gl_FragColor = vec4(sky, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
     });
-    this.group.add(new THREE.Mesh(skyGeo, skyMat));
-
-    // Warm sun disc low on the horizon
-    const sun = new THREE.Mesh(
-      new THREE.CircleGeometry(10, 48),
-      new THREE.MeshBasicMaterial({ color: '#fff4c9', fog: false }),
-    );
-    sun.position.set(-140, 55, -260);
-    sun.lookAt(0, 0, 0);
-    this.group.add(sun);
-    const glow = new THREE.Mesh(
-      new THREE.CircleGeometry(52, 64),
-      new THREE.ShaderMaterial({
-        uniforms: {
-          uColor: { value: new THREE.Color('#ffd093') },
-        },
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        vertexShader: /* glsl */ `
-          varying vec2 vUv;
-          void main() {
-            vUv = uv;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          }
-        `,
-        fragmentShader: /* glsl */ `
-          uniform vec3 uColor;
-          varying vec2 vUv;
-          void main() {
-            float distanceFromCenter = length(vUv - 0.5) * 2.0;
-            float falloff = pow(max(0.0, 1.0 - distanceFromCenter), 2.4);
-            gl_FragColor = vec4(uColor, falloff * 0.32);
-          }
-        `,
-      }),
-    );
-    glow.position.copy(sun.position).multiplyScalar(1.002);
-    glow.lookAt(0, 0, 0);
-    this.group.add(glow);
-
-    // Layered cloud banks kept low enough to frame normal gameplay views.
-    const rng = makeRng(8841);
-    const cloudMat = new THREE.MeshLambertMaterial({ color: '#fff7e8', emissive: '#2b2018', emissiveIntensity: 0.08, fog: false });
-    const cloudShadeMat = new THREE.MeshLambertMaterial({ color: '#d8c5b0', emissive: '#231b17', emissiveIntensity: 0.05, fog: false });
-    for (let i = 0; i < 12; i++) {
-      const cloud = new THREE.Group();
-      const puffs = 4 + Math.floor(rng() * 3);
-      const width = puffs * 6.4;
-      const base = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), cloudShadeMat);
-      base.position.set(-1.5, -1.5, 0);
-      base.scale.set(width * 0.58, 2.5 + rng() * 1.2, 4.2 + rng() * 2.2);
-      cloud.add(base);
-      for (let p = 0; p < puffs; p++) {
-        const r = 4.5 + rng() * 6.5;
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), cloudMat);
-        puff.position.set(p * 6.8 - width * 0.48, rng() * 3.2, (rng() - 0.5) * 5.5);
-        puff.scale.set(0.9 + rng() * 0.25, 0.48 + rng() * 0.18, 0.8 + rng() * 0.25);
-        cloud.add(puff);
-      }
-      const angle = rng() * Math.PI * 2;
-      const dist = 105 + rng() * 90;
-      cloud.position.set(Math.cos(angle) * dist, 20 + rng() * 28, Math.sin(angle) * dist);
-      cloud.scale.setScalar(0.7 + rng() * 0.35);
-      cloud.rotation.y = rng() * 0.3 - 0.15;
-      cloud.userData.speed = 0.22 + rng() * 0.42;
-      this.clouds.push(cloud);
-      this.group.add(cloud);
-    }
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(320, 32, 20), material);
+    dome.frustumCulled = false;
+    dome.renderOrder = 100;
+    this.group.add(dome);
   }
 
   update(dt: number): void {
-    for (const cloud of this.clouds) {
-      cloud.position.x += cloud.userData.speed * dt;
-      if (cloud.position.x > 220) cloud.position.x = -220;
-    }
+    this.time.value += dt;
   }
 }

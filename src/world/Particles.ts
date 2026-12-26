@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { moteTexture } from './Surfaces';
 
 interface Burst {
   points: THREE.Points;
@@ -31,7 +32,8 @@ export class Particles {
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const mat = new THREE.PointsMaterial({
       color,
-      size,
+      size: size * 1.5,
+      map: moteTexture(),
       transparent: true,
       opacity: 1,
       depthWrite: false,

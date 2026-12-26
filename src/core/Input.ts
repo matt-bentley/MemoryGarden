@@ -19,6 +19,10 @@ export class Input {
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA') return;
       this.keys.add(e.key.toLowerCase());
+      if (!e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLSelectElement || e.target instanceof HTMLButtonElement)) {
+        if (e.code === 'Space') this.onAction('jump');
+        if (e.key.toLowerCase() === 'v') this.onAction('bow');
+      }
       if (e.key.toLowerCase() === 'e') this.onAction('sniff');
       if (e.key.toLowerCase() === 'f') this.onAction('dig');
       if (e.key.toLowerCase() === 'b') this.onAction('bark');

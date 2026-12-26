@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { Canopy } from './Canopy';
 import { terrainHeight, GARDEN_RADIUS, makeRng } from '../core/utils';
 
 /** Instanced trees, flowers, bushes and swaying grass tufts. */
 export class Flora {
   group = new THREE.Group();
-  private grassMat: THREE.ShaderMaterial;
+  private breeze = { value: 0 };
+  private foliage = new Canopy(16 * 6 + 26, 64);
   /** Circle colliders (x, z, radius) for trees/bushes. */
   colliders: { x: number; z: number; r: number }[] = [];
   private reserved: (x: number, z: number) => boolean;
@@ -12,16 +14,24 @@ export class Flora {
   constructor(reserved: (x: number, z: number) => boolean = () => false) {
     this.reserved = reserved;
     const rng = makeRng(1234);
-    this.grassMat = this.makeGrassMaterial();
+    this.foliage.castShadow = true;
+    this.group.add(this.foliage);
     this.scatterTrees(rng);
     this.scatterBushes(rng);
     this.scatterFlowers(rng);
     this.scatterGrass(rng);
     this.scatterGroundCover(rng);
+    this.scatterPathDetails();
   }
 
   update(time: number): void {
-    this.grassMat.uniforms.uTime.value = time;
+    this.breeze.value = time;
+  }
+
+  private dressCrown(mesh: THREE.Mesh, color: string, radius: number): void {
+    this.foliage.addCrown(mesh, color, radius);
+    mesh.scale.multiplyScalar(0.77);
+    mesh.receiveShadow = true;
   }
 
   /** Avoid placing things on the path or pond. */
@@ -78,7 +88,7 @@ export class Flora {
       const isConifer = !isBlossom && rng() < 0.24;
       const palette = leafPalettes[Math.floor(rng() * leafPalettes.length)];
       const leafMats = palette.map(
-        (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.96, flatShading: true }),
+        (color) => new THREE.MeshStandardMaterial({ color: isBlossom ? '#ac5664' : color, roughness: 1 }),
       );
 
       if (isConifer) {
@@ -148,6 +158,11 @@ export class Flora {
       tree.position.set(x, y, z);
       tree.scale.setScalar(scale);
       tree.rotation.y = rng() * Math.PI * 2;
+      for (const child of tree.children) {
+        if (child instanceof THREE.Mesh && child.geometry === leafGeo) {
+          this.dressCrown(child, isBlossom ? '#ffadad' : palette[1], 1.18);
+        }
+      }
       this.group.add(tree);
       this.colliders.push({ x, z, r: 0.55 * scale });
       placed++;
@@ -156,8 +171,8 @@ export class Flora {
 
   private scatterBushes(rng: () => number): void {
     const geo = new THREE.IcosahedronGeometry(0.8, 1);
-    const colors = ['#4c8a3f', '#5f9e49', '#6fae52'];
-    const mats = colors.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true }));
+    const colors = ['#3d723e', '#537f3f', '#789647'];
+    const mats = colors.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 1 }));
     let placed = 0;
     let tries = 0;
     while (placed < 26 && tries++ < 500) {
@@ -171,6 +186,7 @@ export class Flora {
       mesh.scale.set(s * (1 + rng() * 0.5), s * 0.8, s * (1 + rng() * 0.5));
       mesh.rotation.y = rng() * Math.PI;
       mesh.castShadow = true;
+      this.dressCrown(mesh, colors[mats.indexOf(mesh.material)], 0.8);
       this.group.add(mesh);
       this.colliders.push({ x, z, r: s * 0.7 });
       placed++;
@@ -178,147 +194,152 @@ export class Flora {
   }
 
   private scatterFlowers(rng: () => number): void {
-    // Instanced flowers: stem + petal head, in cheerful patches
-    const petalColors = ['#ff7eb6', '#ffd166', '#ff9770', '#c77dff', '#fff'];
-    const stemGeo = new THREE.CylinderGeometry(0.02, 0.03, 0.4, 4);
-    const petalGeo = new THREE.SphereGeometry(0.065, 6, 4);
-    const centerGeo = new THREE.SphereGeometry(0.045, 6, 4);
-    const stemMat = new THREE.MeshStandardMaterial({ color: '#4c8a3f', roughness: 1 });
-    const centerMat = new THREE.MeshStandardMaterial({ color: '#d69c3d', roughness: 0.8 });
-
-    const patchCount = 14;
-    for (let p = 0; p < patchCount; p++) {
-      let px = 0;
-      let pz = 0;
-      let ok = false;
-      for (let t = 0; t < 40 && !ok; t++) {
-        px = (rng() * 2 - 1) * GARDEN_RADIUS;
-        pz = (rng() * 2 - 1) * GARDEN_RADIUS;
-        ok = this.validSpot(px, pz);
+    const palette = ['#fff9dd', '#ffb330', '#fc7966', '#c19afa', '#fff7eb', '#ff94b8'].map(color => new THREE.Color(color));
+    const petals = new THREE.BufferGeometry();
+    const vertices: number[] = [];
+    const indices: number[] = [];
+    for (let petal = 0; petal < 8; petal++) {
+      const angle = petal * Math.PI / 4;
+      const start = vertices.length / 3;
+      for (const [along, across, rise] of [[0, 0, 0], [0.068, -0.03, 0.018], [0.103, -0.019, 0.035], [0.11, 0, 0.04], [0.103, 0.019, 0.035], [0.068, 0.03, 0.018]]) {
+        vertices.push(Math.cos(angle) * along - Math.sin(angle) * across, rise, Math.sin(angle) * along + Math.cos(angle) * across);
       }
-      if (!ok) continue;
-      const color = petalColors[Math.floor(rng() * petalColors.length)];
-      const headMat = new THREE.MeshStandardMaterial({ color, roughness: 0.7 });
-      const n = 6 + Math.floor(rng() * 9);
-      const stems = new THREE.InstancedMesh(stemGeo, stemMat, n);
-      const petals = new THREE.InstancedMesh(petalGeo, headMat, n * 5);
-      const centers = new THREE.InstancedMesh(centerGeo, centerMat, n);
-      const dummy = new THREE.Object3D();
-      for (let i = 0; i < n; i++) {
-        const a = rng() * Math.PI * 2;
-        const r = rng() * 1.8;
-        const x = px + Math.cos(a) * r;
-        const z = pz + Math.sin(a) * r;
-        const y = terrainHeight(x, z);
-        dummy.position.set(x, y + 0.2, z);
-        dummy.rotation.set((rng() - 0.5) * 0.3, 0, (rng() - 0.5) * 0.3);
-        dummy.updateMatrix();
-        stems.setMatrixAt(i, dummy.matrix);
-        for (let petalIndex = 0; petalIndex < 5; petalIndex++) {
-          const petalAngle = (petalIndex / 5) * Math.PI * 2;
-          dummy.position.set(
-            x + Math.cos(petalAngle) * 0.075,
-            y + 0.43,
-            z + Math.sin(petalAngle) * 0.075,
-          );
-          dummy.rotation.set(0, -petalAngle, Math.PI / 2);
-          dummy.scale.set(1.25, 0.55, 0.8);
-          dummy.updateMatrix();
-          petals.setMatrixAt(i * 5 + petalIndex, dummy.matrix);
-        }
-        dummy.position.set(x, y + 0.455, z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.setScalar(1);
-        dummy.updateMatrix();
-        centers.setMatrixAt(i, dummy.matrix);
-      }
-      petals.castShadow = true;
-      this.group.add(stems, petals, centers);
+      for (let edge = 1; edge < 5; edge++) indices.push(start, start + edge + 1, start + edge);
     }
+    petals.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    petals.setIndex(indices);
+    petals.computeVertexNormals();
+    const capacity = 1200;
+    const heads = new THREE.InstancedMesh(petals, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), capacity);
+    const stems = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.008, 0.012, 1, 4, 1, true),
+      new THREE.MeshLambertMaterial({ color: '#558035' }), capacity);
+    const centers = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.035),
+      new THREE.MeshLambertMaterial({ color: '#ffa620' }), capacity);
+    const dummy = new THREE.Object3D();
+    let count = 0;
+    for (let patch = 0; patch < 80; patch++) {
+      const verge = patch < 40;
+      const centerZ = verge ? -29 + patch * 1.5 : (rng() * 2 - 1) * GARDEN_RADIUS;
+      const centerX = verge ? Math.sin(centerZ * 0.09) * 8 + (patch % 2 ? 3 : -3) : (rng() * 2 - 1) * GARDEN_RADIUS;
+      const tint = palette[patch % palette.length];
+      for (let flower = 0; flower < 15; flower++) {
+        const angle = rng() * Math.PI * 2;
+        const radius = rng() * 1.65;
+        const x = centerX + Math.cos(angle) * radius;
+        const z = centerZ + Math.sin(angle) * radius;
+        if (verge ? Math.abs(x - Math.sin(z * 0.09) * 8) < 2.05 || this.reserved(x, z) : !this.validSpot(x, z)) continue;
+        const height = 0.28 + rng() * 0.4;
+        dummy.rotation.set(0, 0, 0);
+        dummy.position.set(x, terrainHeight(x, z) + height * 0.5, z);
+        dummy.scale.set(1, height, 1);
+        dummy.updateMatrix();
+        stems.setMatrixAt(count, dummy.matrix);
+        dummy.position.y += height * 0.5;
+        dummy.scale.setScalar(0.52 + rng() * 0.65);
+        dummy.rotation.set(rng() - 0.65, angle, rng() - 0.5);
+        dummy.updateMatrix();
+        heads.setMatrixAt(count, dummy.matrix);
+        heads.setColorAt(count, rng() < 0.27 ? palette[0] : tint);
+        dummy.translateY(0.014);
+        dummy.scale.y *= 0.68;
+        dummy.updateMatrix();
+        centers.setMatrixAt(count++, dummy.matrix);
+      }
+    }
+    heads.count = centers.count = stems.count = count;
+    heads.castShadow = true;
+    this.group.add(stems, heads, centers);
   }
 
-  private makeGrassMaterial(): THREE.ShaderMaterial {
-    return new THREE.ShaderMaterial({
-      uniforms: THREE.UniformsUtils.merge([
-        THREE.UniformsLib.fog,
-        {
-          uTime: { value: 0 },
-          uColorA: { value: new THREE.Color('#3f7437') },
-          uColorB: { value: new THREE.Color('#73a553') },
-        },
-      ]),
-      fog: true,
-      side: THREE.DoubleSide,
-      vertexShader: /* glsl */ `
-        #include <fog_pars_vertex>
-        uniform float uTime;
-        varying float vH;
-        varying float vPatch;
-        void main() {
-          vH = uv.y;
-          vec4 world = instanceMatrix * vec4(position, 1.0);
-          float sway = sin(uTime * 1.6 + world.x * 0.8 + world.z * 0.6) * 0.14 * vH;
-          world.x += sway;
-          world.z += sway * 0.6;
-          vPatch = sin(world.x * 0.18 + 0.7) * sin(world.z * 0.21 - 0.4) * 0.5 + 0.5;
-          vec4 mvPosition = viewMatrix * modelMatrix * world;
-          gl_Position = projectionMatrix * mvPosition;
-          #include <fog_vertex>
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        #include <fog_pars_fragment>
-        uniform vec3 uColorA;
-        uniform vec3 uColorB;
-        varying float vH;
-        varying float vPatch;
-        void main() {
-          vec3 color = mix(uColorA, uColorB, vH);
-          color *= mix(0.72, 0.9 + vPatch * 0.06, vH);
-          gl_FragColor = vec4(color, 1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-          #include <fog_fragment>
-        }
-      `,
-    });
+  private scatterPathDetails(): void {
+    const rng = makeRng(790);
+    const bits = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1),
+      new THREE.MeshLambertMaterial(), 1450);
+    const stones = ['#aa8768', '#dbc399', '#85705f', '#dfb27c'].map(color => new THREE.Color(color));
+    const pink = new THREE.Color('#f4a4a5');
+    const dummy = new THREE.Object3D();
+    for (let index = 0; index < bits.count; index++) {
+      const petal = index < 260;
+      const z = petal ? 3 + rng() * 16 : (rng() * 2 - 1) * (GARDEN_RADIUS - 1);
+      const offset = 2.48 * Math.pow(rng(), petal ? 0.92 : 0.38);
+      const x = Math.sin(z * 0.09) * 8 + offset * (rng() < 0.5 ? -1 : 1);
+      const size = petal ? 0.023 + rng() * 0.029 : 0.012 + rng() * 0.036 * offset;
+      dummy.position.set(x, terrainHeight(x, z) + 0.005, z);
+      dummy.rotation.set(rng() * 0.16, rng() * Math.PI, 0);
+      dummy.scale.set(size, size * (petal ? 0.11 : 0.32), size * 0.66);
+      dummy.updateMatrix();
+      bits.setMatrixAt(index, dummy.matrix);
+      bits.setColorAt(index, petal ? pink : stones[index % stones.length]);
+    }
+    bits.receiveShadow = true;
+    this.group.add(bits);
   }
 
   private scatterGrass(rng: () => number): void {
-    // Blade = tapered quad (narrow at the tip, like real grass)
-    const blade = new THREE.PlaneGeometry(0.085, 0.4, 1, 3);
-    blade.translate(0, 0.2, 0);
-    {
-      const p = blade.attributes.position;
-      for (let v = 0; v < p.count; v++) {
-        const h = p.getY(v) / 0.4; // 0 at base, 1 at tip
-        p.setX(v, p.getX(v) * (1 - h * 0.85));
-        // slight curve
-        p.setZ(v, Math.pow(h, 2) * 0.08);
+    const tuft = new THREE.BufferGeometry();
+    const vertices: number[] = [];
+    const colors: number[] = [];
+    const indices: number[] = [];
+    for (let blade = 0; blade < 5; blade++) {
+      const angle = blade * 2.4;
+      const height = 0.22 + rng() * 0.22;
+      const start = vertices.length / 3;
+      for (const [width, rise, bend] of [[-0.024, 0, 0.04], [0.024, 0, 0.04], [-0.016, 0.6, 0.09], [0.016, 0.6, 0.09], [0, 1, 0.19]]) {
+        vertices.push(Math.cos(angle) * bend - Math.sin(angle) * width, rise * height,
+          Math.sin(angle) * bend + Math.cos(angle) * width);
+        colors.push(0.23 + rise * 0.77, 0.35 + rise * 0.65, 0.18 + rise * 0.45);
       }
-      blade.computeVertexNormals();
+      indices.push(start, start + 1, start + 2, start + 2, start + 1, start + 3, start + 2, start + 3, start + 4);
     }
-    const count = 4600;
-    const inst = new THREE.InstancedMesh(blade, this.grassMat, count);
+    tuft.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    tuft.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    tuft.setIndex(indices);
+    tuft.computeVertexNormals();
+    const grass = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    grass.onBeforeCompile = shader => {
+      shader.uniforms.uTime = this.breeze;
+      shader.vertexShader = `uniform float uTime;\n` + shader.vertexShader.replace('#include <project_vertex>', `
+        vec2 root = instanceMatrix[3].xz;
+        float gust = sin(dot(root, vec2(0.85, 0.54)) + uTime * 1.8) + 0.4 * sin(root.y * 2.0 + uTime * 3.1);
+        vec3 wind = vec3(0.42, 0.0, 0.15) * mat3(instanceMatrix);
+        transformed += wind * position.y * position.y * gust;
+        #include <project_vertex>
+      `);
+    };
+    const count = window.matchMedia('(pointer: coarse)').matches ? 10000 : 18000;
+    const patches = new Map<string, { matrix: THREE.Matrix4; tint: THREE.Color }[]>();
+    const green = new THREE.Color('#70964a');
+    const straw = new THREE.Color('#d1c369');
     const dummy = new THREE.Object3D();
     let i = 0;
     let tries = 0;
     while (i < count && tries++ < count * 5) {
-      const x = (rng() * 2 - 1) * GARDEN_RADIUS;
       const z = (rng() * 2 - 1) * GARDEN_RADIUS;
-      if (!this.validSpot(x, z)) continue;
-      const meadowPattern = Math.sin(x * 0.18 + 0.7) * 0.5 + Math.sin(z * 0.21 - 0.4) * 0.5;
-      if (rng() > 0.48 + meadowPattern * 0.18) continue;
-      dummy.position.set(x, terrainHeight(x, z), z);
-      dummy.rotation.y = rng() * Math.PI;
-      const s = 0.55 + rng() * 0.9;
-      dummy.scale.set(s * (0.75 + rng() * 0.5), s, s);
+      const path = Math.sin(z * 0.09) * 8;
+      const verge = rng() < 0.22;
+      const x = verge ? path + (rng() < 0.5 ? -1 : 1) * (1.9 + rng() * 1.6) : (rng() * 2 - 1) * GARDEN_RADIUS;
+      if (verge ? Math.hypot(x, z) > GARDEN_RADIUS || this.reserved(x, z) : !this.validSpot(x, z)) continue;
+      const meadow = 0.5 + Math.sin(x * 0.8 + z * 0.33) * 0.25 + Math.cos(z * 1.35) * 0.25;
+      const scale = (0.47 + rng() * 0.5 + meadow * 0.36) * THREE.MathUtils.smoothstep(Math.abs(x - path), 1.8, 2.85);
+      dummy.position.set(x, terrainHeight(x, z) - 0.022, z);
+      dummy.rotation.y = rng() * Math.PI * 2;
+      dummy.scale.setScalar(scale);
       dummy.updateMatrix();
-      inst.setMatrixAt(i, dummy.matrix);
+      const key = `${Math.floor(x / 10)},${Math.floor(z / 10)}`;
+      const patch = patches.get(key) ?? [];
+      patch.push({ matrix: dummy.matrix.clone(), tint: green.clone().lerp(straw, meadow * rng() * 0.85) });
+      patches.set(key, patch);
       i++;
     }
-    inst.count = i;
-    this.group.add(inst);
+    for (const patch of patches.values()) {
+      const mesh = new THREE.InstancedMesh(tuft, grass, patch.length);
+      mesh.receiveShadow = true;
+      patch.forEach(({ matrix, tint }, index) => {
+        mesh.setMatrixAt(index, matrix);
+        mesh.setColorAt(index, tint);
+      });
+      this.group.add(mesh);
+    }
   }
 
   private scatterGroundCover(rng: () => number): void {

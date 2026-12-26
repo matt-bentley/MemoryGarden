@@ -19,6 +19,11 @@ export class WoodlandRaceRecords {
     return this.data;
   }
 
+  clear(): void {
+    localStorage.removeItem(STORAGE_KEY);
+    this.data = this.load();
+  }
+
   record(mode: WoodlandRaceRecordMode, elapsed: number): boolean {
     if (!this.isValidTime(elapsed)) return false;
     const key = mode === 'solo' ? 'soloBest' : 'raceBest';

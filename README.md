@@ -1,10 +1,10 @@
 # Memory Garden 🐾
 
-A cosy 3D browser game where your custom pup and companion Bambi explore a garden at golden hour, playing games, sniffing-out and digging up **family memories** — photos and stories hidden around the garden by you. Built for families: plant memories on one device, share the garden file, and let everyone hunt for them.
+A cosy 3D browser game where Ziggy, Bambi and the dogs you add explore a garden at golden hour, playing games, sniffing out and digging up **family memories** — photos and stories hidden around the garden by you. Built for families: plant memories on one device, share the garden file, and let everyone hunt for them.
 
 **Play online:** [Memory Garden on GitHub Pages](https://matt-bentley.github.io/MemoryGarden/)
 
-**Stack:** TypeScript · three.js · Vite · Web Audio API · IndexedDB. **No external game assets** — the dog, garden, sounds and effects are all generated procedurally in code. The scrapbook fonts are loaded from Google Fonts when online.
+**Stack:** TypeScript · three.js · Vite · Web Audio API · IndexedDB. Five rigged dog models from 3DDemo are bundled locally. The garden, sounds and effects are generated procedurally. The scrapbook fonts are loaded from Google Fonts when online.
 
 ## Running
 
@@ -35,8 +35,10 @@ The Vite configuration uses relative asset paths so the build works from GitHub 
 | Start agility course | Bark near the course gate | 🐶 button |
 | Start woodland race | Bark near the TRAIL sign | 🐶 button |
 | Roll over | R | 🌀 button |
+| Play bow (free play) | V | BOW button |
+| Jump (free play) | Space | JUMP button |
 | Journal | J | 📖 button |
-| Customize or switch dogs | Walk to the doghouse door | Walk to the doghouse door |
+| Dog album | J → Dog album, or walk to the doghouse door | Journal → Dog album, or walk to the door |
 | Editor mode | `` ` `` (backtick) | hold 🐾 (top-right) 1.5s |
 | Close overlays | Esc | tap outside |
 
@@ -44,12 +46,19 @@ The Vite configuration uses relative asset paths so the build works from GitHub 
 
 1. **Sniff anywhere** → if no memory is underfoot, a **scent ping** fires: a large expanding golden ring + vertical light beam appears at the *nearest unfound memory*, with a chime and a toast hint. This is the core search mechanic.
 2. **Walk toward the glow.** Within ~9m the passive proximity FX kick in: sparkles and a pulsing ground ring at the memory, a scent meter (🐽) in the HUD that fills with closeness, and escalating chimes. Sniff/dig buttons pulse when in range (< ~1.8m).
-3. **Sniff on the spot** → reveal animation + the **memory card** (photo, title, story).
+3. **Sniff at the sealed envelope** → reveal animation + the **memory card** (photo, title, story).
 4. **Buried memories** show only a small dirt mound; sniffing says "try digging" — **dig** to unearth them (dirt particles, then reveal).
 5. Found memories are recorded in the **Journal**; unfound ones show as ❓ (or 🕳️ if buried). Found memories keep a faint glow in the world and can be re-sniffed to re-open.
 6. **Bark at the agility gate** to run the course. Take the jumps, ramp and seesaw in order; clipping a jump or stepping off the ramp/seesaw resets the attempt, and a clean finish earns a treat.
 7. **Bark near your companion** to choose a game: **Play Tag**, **Fetch the Memory Ribbon**, **Hide-and-Sniff**, **Dig Dash**, or **Firefly Roundup**. In Firefly Roundup, move behind the glowing swarm and bark to guide it into the memory lantern. There is no timer, and completing a game earns a treat.
 8. **Bark at the TRAIL sign** to run the long, winding woodland loop. Choose a solo record attempt or race your companion through eight automatic jumps. Race attempts accelerate quickly to a competitive pace. Missing a jump returns you to the last checkpoint while the clock keeps running. Solo finishes and companion-race wins earn a treat; separate best times stay saved in this browser.
+
+### Dogs and the pond
+
+- **Dog album → Add dog** creates an editable pup. Choose Cavapoo, Cockerpoo, Dachshund, Dalmatian or Border Collie. Edit the name, collar, coat, ears, markings, nose and paws. Build, leg length, ear length and tail thickness have breed-specific limits. Drag the preview or use its arrows to rotate. **Save album** keeps your changes; closing without saving discards the draft.
+- **Size** scales a custom dog from 60% to 130% of its breed's usual size. Ziggy is a Cavapoo with a teal collar. Bambi is a Cockerpoo with a pink collar, at 85% of Ziggy's size. Both are permanent, read-only dogs.
+- **Every saved dog joins the garden.** **Play as** chooses the dog you control and **Set companion** chooses your mini-game partner. Both buttons save the album. The other dogs keep wandering and reacting to you.
+- Walk straight into the pond. Both dogs slow as the water deepens and leave wakes. Roll or dig for bigger splashes.
 
 ### Planting & sharing memories
 
@@ -57,7 +66,8 @@ The Vite configuration uses relative asset paths so the build works from GitHub 
 - Photos are downscaled to ≤1024px JPEG before storage.
 - Data persists in **IndexedDB per browser/device** (`memory-garden` db, `memories` store).
 - Woodland solo/race records use local browser storage and are intentionally not included in garden export/import files.
-- **Journal → Share garden 📤** exports everything (photos embedded as data URLs) into `memory-garden.json`. **Load garden 📥** imports it on another device. Imported memories arrive *unfound* so they can be hunted.
+- **Journal → Share garden 📤** exports memories (photos embedded as data URLs) into `memory-garden.json`. **Load garden 📥** imports it on another device. Imported memories arrive *unfound* so they can be hunted. The dog album, treats and race records stay on this device.
+- **Journal → Reset everything** offers a memory export and a separate confirmation. Confirming permanently removes the memories, photos, added dogs, treats and race records in this browser, then restores the original pair and three demo memories.
 - First run seeds 3 demo memories (only when the DB is empty).
 
 ## Architecture
@@ -76,24 +86,27 @@ src/
     utils.ts              Seeded RNG, terrainHeight(x,z), damp/dampAngle (frame-rate-
                           independent smoothing), GARDEN_RADIUS constant
   dog/
-    Dog.ts                Breed-aware procedural dog model from three.js primitives.
-                          Exposes named parts (head, ears, tail, legs[]) for animation
-    DogConfig.ts          Five-breed catalog, coat/build customization and validation
-    DogConfigStore.ts     Versioned local dog preference persistence and migration
+    Dog.ts                Local GLB cache and independent rig for each dog
+    DogCoat.ts            Per-dog materials and vertex paint for custom colours
+    DogConfig.ts          Five selectable breeds, palettes and build limits
+    DogConfigStore.ts     Protected originals, saved custom roster and migration
     DogGalleryPreview.ts  Disposable animated dog used by the live creator preview
-    DogAnimator.ts        Procedural animation: trot gait, ear/tail secondary motion,
-                          timed actions (sniff/dig/bark/roll) with play()/busy
-    CompanionDog.ts       Autonomous second dog that follows and plays in the garden
+    DogAnimator.ts        Blends Idle, Trot, Bound, Jump and Bow clips with build
+                adjustments and timed garden actions (sniff/dig/bark/roll)
+    CompanionDog.ts       Wandering garden dogs and the selected mini-game partner
     TagGame.ts            Companion chase game with a countdown and treat reward
     DogController.ts      Movement, collision, terrain following, chase camera
   world/
-    Garden.ts             Terrain mesh (vertex-colored, path baked into colors), pond,
-                          hedge boundary ring and woodland gate openings
-    WoodlandTrail.ts      Permanent curved trail, timber gates, hurdles and forest
-    Flora.ts              Instanced trees/bushes/flowers/grass (with sway shader).
+    Garden.ts             Textured terrain, interactive pond, landscape prints,
+                hedge boundary ring and woodland gate openings
+    Doghouse.ts           Tiled roof, timber siding, porch and album preview position
+    Surfaces.ts           Procedural materials, stone, soil, rails, ribbon and particles
+    WoodlandTrail.ts      Worn tracks, gravel, timber gates, hurdles and forest
+    Canopy.ts             Shared leaf texture and instanced sprays for trees and hedges
+    Flora.ts              Wildflowers, path details, trees and wind-swept grass patches.
                           Exposes colliders[] consumed by DogController
     Critters.ts           Butterflies (scatter on bark) + circling birds
-    Sky.ts                Gradient shader dome, sun disc, drifting clouds
+    Sky.ts                Procedural cloud and ridge dome, shared sun direction
     Particles.ts          One-shot particle bursts (dirt kicks, reveal sparkles)
   minigames/
     FetchMemoryRibbonGame.ts  Fetch game with the companion
@@ -121,9 +134,11 @@ src/
 ### Key design decisions
 
 - **Hybrid rendering:** the 3D world is three.js; all menus/overlays/HUD are plain DOM+CSS on top of the canvas. Don't build UI in WebGL.
-- **No physics engine.** Collision = circle pushes (`Flora.colliders`, pond, hedge radius). Height = analytic `terrainHeight(x, z)` sampled anywhere — the terrain mesh and every object placement use the same function. If you change terrain, change that one function.
+- **Live cover:** the selected dog poses in the garden before play starts. The camera, idle pose, sky and wind animate, but gameplay and audio wait for **Enter garden**.
+- **Rendering budget:** grass is grouped into 10-unit patches for camera culling, with fewer tufts on coarse-pointer devices. The pond uses a 384px planar reflection near the shore, fading to sky-tinted water by 25 units from the pond centre. Devices without floating-point render targets use the cheaper water shader path throughout.
+- **No physics engine.** Collision = circle pushes (`Flora.colliders`, hedge radius). Height = analytic `terrainHeight(x, z)` sampled anywhere. The terrain mesh, object placement and `pondDepth` use the same function. Land minigames still avoid the pond.
 - **Frame-rate independence:** all smoothing uses `damp()`/`dampAngle()` (exponential), never raw lerp-per-frame.
-- **Procedural everything** keeps the repo asset-free and offline-friendly. The dog is ~30 primitives; cuteness comes from proportions (big head, big low-set forward-facing eyes with catchlights, white muzzle) — see `Dog.ts` comments before restyling.
+- **Dog assets:** `public/*-game.glb` are the five rigged exports from 3DDemo. Preserve clip, bone and material names when replacing them. Each dog has its own skeleton; unedited coat geometry is shared. Course jumps use the existing obstacle progress to drive the Jump clip.
 - **The dog model faces +X**; `DogController` sets `rotation.y = heading - PI/2`.
 - **Movement is camera-relative** (stick up = away from camera); camera yaw lazily drifts behind the dog only while moving.
 - **Playable boundary:** normal exploration uses the original garden circle plus the woodland corridor. Timed woodland runs use the route corridor only, preventing shortcuts across the garden.

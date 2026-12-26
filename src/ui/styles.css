@@ -113,29 +113,22 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3rem;
+  padding-right: 47%;
   z-index: 100;
   overflow: hidden;
-  transition: opacity 0.8s ease;
-  background:
-    radial-gradient(140% 120% at 50% -10%, #ffe9c1 0%, #f6dca6 40%, #e7b878 78%, #cf9553 100%);
+  transition: opacity 0.42s ease;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 48%, transparent), transparent 62%);
 }
-#splash::before {
-  /* grain + soft vignette over the whole cover */
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: var(--grain);
-  background-size: 180px 180px;
-  mix-blend-mode: multiply;
-  opacity: 0.1;
-  pointer-events: none;
+#splash:not(.hidden) ~ #hud {
+  visibility: hidden;
 }
 #splash::after {
   content: '';
   position: absolute;
-  inset: 0;
-  box-shadow: inset 0 0 220px rgba(120, 74, 30, 0.35);
+  inset: 16px;
+  border: 1px solid color-mix(in srgb, var(--paper-hi) 55%, transparent);
+  border-radius: 5px;
   pointer-events: none;
 }
 
@@ -144,134 +137,95 @@ body {
   pointer-events: none;
 }
 
-/* Postage-stamp dog badge */
-#splash .paw {
-  position: relative;
-  z-index: 2;
-  font-size: clamp(3rem, 12vw, 5rem);
-  line-height: 1;
-  padding: 14px 16px 18px;
-  background: var(--paper-hi);
+.cover-title {
+  text-align: center;
+  transform: rotate(-4deg);
+}
+.cover-caption {
+  display: inline-block;
   color: var(--ink);
-  border-radius: 8px;
-  filter: drop-shadow(0 10px 14px rgba(70, 49, 31, 0.28));
-  /* perforated stamp edge */
-  -webkit-mask:
-    radial-gradient(circle 6px at 0 50%, transparent 98%, #000) 0 0 / 100% 16px,
-    radial-gradient(circle 6px at 50% 0, transparent 98%, #000) 0 0 / 16px 100%;
-  -webkit-mask-composite: source-in;
-  mask:
-    radial-gradient(circle 6px at 0 50%, transparent 98%, #000) 0 0 / 100% 16px,
-    radial-gradient(circle 6px at 50% 0, transparent 98%, #000) 0 0 / 16px 100%;
-  mask-composite: intersect;
-  animation: stampIn 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both, sway 4s ease-in-out 0.9s infinite;
+  background: var(--grain), var(--paper-hi);
+  background-blend-mode: soft-light;
+  padding: 0.1em 1em 0.18em;
+  font: 600 1.65rem/1.15 var(--font-hand);
+  box-shadow: var(--sh-soft);
+  animation: stampIn 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 #splash h1 {
-  position: relative;
-  z-index: 2;
   font-family: var(--font-display);
   font-optical-sizing: auto;
   font-weight: 900;
-  font-size: clamp(3rem, 11vw, 5.6rem);
-  line-height: 0.95;
-  color: #5b3a1c;
-  letter-spacing: -0.015em;
-  margin-top: 22px;
-  text-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.6),
-    0 3px 0 rgba(120, 74, 30, 0.15),
-    0 12px 22px rgba(70, 49, 31, 0.25);
+  font-size: 7.75rem;
+  line-height: 0.93;
+  color: var(--paper-hi);
+  margin-top: 0.16em;
+  text-shadow: 0 0.042em var(--ink), 0 0.08em 0.2em var(--ink);
   animation: riseIn 0.7s ease 0.12s both;
-}
-
-#splash h1 em {
-  display: block;
-  font-style: italic;
-  font-weight: 500;
-  font-size: 0.42em;
-  color: var(--terracotta);
-  letter-spacing: 0.02em;
-  margin-top: 2px;
-}
-
-#splash .hint {
-  position: relative;
-  z-index: 2;
-  font-family: var(--font-hand);
-  color: #6a4a2a;
-  font-size: clamp(1.25rem, 4.5vw, 1.6rem);
-  font-weight: 600;
-  max-width: 380px;
-  text-align: center;
-  line-height: 1.25;
-  margin: 14px 20px 26px;
-  animation: riseIn 0.7s ease 0.28s both;
 }
 
 /* Bookmark-ribbon Play button */
 #splash button {
-  position: relative;
-  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   font-family: var(--font-display);
   font-weight: 900;
   font-size: 1.4rem;
-  letter-spacing: 0.01em;
-  padding: 16px 52px;
-  border: none;
-  border-radius: 4px;
-  color: #fff6e6;
+  padding: 16px 34px;
+  border: 2px solid var(--paper-hi);
+  border-radius: 6px;
+  color: var(--paper-hi);
   cursor: pointer;
   background: linear-gradient(180deg, var(--terracotta) 0%, var(--terracotta-lo) 100%);
-  box-shadow:
-    0 6px 0 #7a3320,
-    var(--sh-soft),
-    inset 0 0 0 2px rgba(255, 255, 255, 0.25);
-  outline: 2px dashed rgba(255, 246, 230, 0.6);
+  box-shadow: 0 5px var(--ink), var(--sh-lift);
+  outline: 1px dashed var(--paper-edge);
   outline-offset: -8px;
   transition: transform 0.12s, box-shadow 0.12s, filter 0.2s;
-  animation: riseIn 0.7s ease 0.42s both;
+  animation: riseIn 0.7s ease 0.36s backwards;
 }
+#splash button svg { fill: currentColor; transform: rotate(-16deg); }
 #splash button:hover { filter: brightness(1.06); }
+#splash button:focus-visible { outline: 3px solid var(--paper-hi); outline-offset: 6px; }
 #splash button:active {
   transform: translateY(5px);
-  box-shadow: 0 1px 0 #7a3320, var(--sh-soft), inset 0 0 0 2px rgba(255, 255, 255, 0.25);
+  box-shadow: var(--sh-soft);
 }
 
-/* Scattered paper scraps on the cover */
-#splash .scraps {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
+@media (max-width: 1230px) {
+  #splash h1 { font-size: 5.75rem; }
 }
-#splash .scrap {
-  position: absolute;
-  font-size: clamp(1.6rem, 5vw, 2.6rem);
-  filter: drop-shadow(0 6px 8px rgba(70, 49, 31, 0.2));
-  opacity: 0.9;
-  animation: driftIn 0.9s ease both;
+@media (max-width: 920px), (max-height: 520px) {
+  #splash { gap: 1.6rem; }
+  #splash h1 { font-size: 4rem; }
+  #splash button { font-size: 1.1rem; padding: 12px 22px; }
+  .cover-caption { font-size: 1.3rem; }
 }
-#splash .scrap.s1 { top: 16%; left: 12%; transform: rotate(-12deg); animation-delay: 0.5s; }
-#splash .scrap.s2 { top: 24%; right: 13%; transform: rotate(10deg); animation-delay: 0.62s; }
-#splash .scrap.s3 { bottom: 18%; left: 16%; transform: rotate(8deg); animation-delay: 0.74s; }
-#splash .scrap.s4 { bottom: 22%; right: 15%; transform: rotate(-9deg); animation-delay: 0.86s; }
+@media (max-width: 640px), (max-height: 360px) {
+  #splash h1 { font-size: 3rem; }
+}
+@media (aspect-ratio < 1) {
+  #splash {
+    padding: max(6dvh, env(safe-area-inset-top)) 0 max(7dvh, env(safe-area-inset-bottom));
+    justify-content: space-between;
+    background: linear-gradient(var(--ink-soft), transparent 35%, transparent 75%, var(--ink-soft));
+  }
+  #splash h1 { font-size: min(8dvh, 4.2rem); }
+  #splash button { padding: 14px 30px; }
+}
+@media (max-width: 500px) and (orientation: landscape) {
+  #splash h1 { font-size: 2.25rem; }
+  #splash button { padding: 9px 16px; font-size: 0.95rem; }
+  .cover-caption { font-size: 1rem; }
+}
 
 @keyframes stampIn {
   0% { transform: scale(0.4) rotate(-14deg); opacity: 0; }
   100% { transform: scale(1) rotate(-3deg); opacity: 1; }
 }
-@keyframes sway {
-  0%, 100% { transform: rotate(-3deg); }
-  50% { transform: rotate(3deg); }
-}
 @keyframes riseIn {
   0% { transform: translateY(18px); opacity: 0; }
   100% { transform: translateY(0); opacity: 1; }
-}
-@keyframes driftIn {
-  0% { opacity: 0; transform: translateY(20px) rotate(0deg); }
-  100% { opacity: 0.9; }
 }
 
 /* ---------- HUD ---------- */
@@ -328,10 +282,26 @@ body {
   bottom: calc(34px + env(safe-area-inset-bottom));
   display: grid;
   grid-template-columns: repeat(2, 74px);
-  grid-template-rows: 60px 74px;
+  grid-template-rows: 60px 60px 74px;
   align-items: end;
   justify-items: center;
   gap: 13px 16px;
+}
+
+#hud.in-game #actions { grid-template-rows: 60px 74px; }
+#hud.in-game .trick { display: none; }
+
+@media (max-width: 420px), (max-height: 470px) {
+  #actions, #hud.in-game #actions {
+    right: 10px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    gap: 8px;
+    grid-template-columns: repeat(2, 62px);
+    grid-template-rows: none;
+  }
+  #actions .core-action { width: 62px; height: 62px; }
+  #actions .secondary-action { width: 52px; height: 52px; }
+  #actions .action-btn small { letter-spacing: 0; margin-top: 0; }
 }
 
 .action-btn {
@@ -888,7 +858,9 @@ body {
 }
 .journal-item.locked .label { color: var(--ink-faint); }
 
+.journal .reset-warning { max-width: 42ch; margin: 1.5rem auto; line-height: 1.6; text-align: center; }
 .journal .footer-row {
+  flex-wrap: wrap;
   position: relative;
   display: flex;
   justify-content: center;
@@ -1320,6 +1292,8 @@ body {
 }
 
 /* ---------- Doghouse gallery ---------- */
+body:has(.dog-gallery-overlay.show) #hud { visibility: hidden; }
+.dog-gallery-overlay:not(.show) { visibility: hidden; }
 .dog-gallery-overlay {
   justify-content: flex-end;
   padding: 18px;
@@ -1370,11 +1344,12 @@ body {
 .dog-gallery-header h2 { color: var(--ink); font: 900 1.75rem/1.1 var(--font-display); }
 .dog-roster-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   margin-bottom: 13px;
 }
-.dog-roster-tabs button {
+.dog-roster-tabs select, .dog-roster-tabs button {
+  font: 800 0.95rem var(--font-body);
   min-width: 0;
   min-height: 54px;
   padding: 7px 10px;
@@ -1384,16 +1359,20 @@ body {
   background: rgba(255, 253, 247, 0.52);
   cursor: pointer;
 }
-.dog-roster-tabs button.active {
+.dog-roster-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   border-color: var(--terracotta);
   color: var(--ink);
   background: var(--paper-hi);
   box-shadow: 0 4px 0 var(--paper-edge);
 }
-.dog-roster-tabs span,
-.dog-roster-tabs strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: 0; }
-.dog-roster-tabs span { font: 700 0.9rem/1 var(--font-hand); color: var(--terracotta); }
-.dog-roster-tabs strong { margin-top: 3px; font: 900 0.9rem/1.1 var(--font-display); }
+.dog-original { text-align: center; padding: 1.25rem 0; font: 700 1.4rem var(--font-hand); color: var(--ink-soft); }
+.dog-original strong { display: block; color: var(--ink); font: 900 2rem var(--font-display); }
+.dog-original p { margin-top: 12px; }
+.dog-gallery [hidden] { display: none !important; }
+.dog-gallery:has(.dog-edit[hidden]) { height: auto; max-height: min(calc(100dvh - 36px), 500px); }
 .dog-gallery-x {
   position: absolute;
   z-index: 4;
@@ -1424,7 +1403,7 @@ body {
 }
 .dog-breed-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 7px;
   margin-bottom: 16px;
 }
@@ -1446,8 +1425,8 @@ body {
   box-shadow: 0 7px 14px rgba(70, 49, 31, 0.25), inset 0 0 0 2px var(--paper-hi);
 }
 .dog-breed-thumb {
-  width: 38px;
-  height: 38px;
+  width: 68px;
+  height: 68px;
   margin: 0 auto 4px;
   display: grid;
   place-items: center;
@@ -1534,6 +1513,14 @@ body {
 .dog-range-label { min-width: 0; color: var(--ink-soft); font: 700 0.92rem var(--font-body); }
 .dog-range-label span { display: block; }
 .dog-range-label input { width: 100%; height: 32px; accent-color: var(--terracotta); }
+.dog-range-label:has(output) {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.dog-range-label output { grid-area: 1 / 2; font-variant-numeric: tabular-nums; }
+.dog-range-label:has(output) input { grid-column: 1 / -1; height: 44px; }
 .dog-gallery-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1548,10 +1535,11 @@ body {
   padding: 10px 8px;
   font-size: 0.88rem;
 }
-.dog-gallery-actions .dog-switch[hidden] { display: none; }
-.dog-gallery-actions .dog-switch[hidden] + .dog-apply { grid-column: span 2; }
+.dog-gallery-actions .dog-apply { grid-column: 1 / -1; }
+.dog-gallery-actions .dog-friend[hidden] + .dog-switch { grid-column: 1 / -1; }
+.dog-gallery-actions .dog-switch { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait) {
   .dog-gallery-overlay {
     align-items: flex-end;
     padding: 0;
@@ -1570,16 +1558,38 @@ body {
     bottom: auto;
   }
   .dog-gallery-overlay.show .dog-gallery { transform: translateY(0) scale(1); }
+  .dog-gallery:has(.dog-edit[hidden]) { max-height: 59dvh; }
   .dog-gallery-header { padding-bottom: 8px; }
   .dog-gallery-header h2 { font-size: 1.45rem; }
   .dog-roster-tabs { margin-bottom: 9px; }
   .dog-breed-grid { gap: 5px; }
   .dog-breed-card { min-height: 76px; padding-inline: 2px; }
-  .dog-breed-thumb { width: 32px; height: 32px; }
+  .dog-breed-thumb { width: 50px; height: 50px; }
   .dog-breed-card strong { font-size: 0.62rem; }
   .dog-color-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .dog-color-group:last-child { grid-column: auto; }
   .dog-swatch { width: 44px; height: 44px; }
+}
+
+@media (max-height: 530px) and (orientation: landscape) {
+  .dog-gallery-overlay { padding: 6px; }
+  .dog-gallery, .dog-gallery:has(.dog-edit[hidden]) {
+    width: min(49vw, 460px);
+    height: calc(100dvh - 12px);
+    max-height: none;
+    padding: 8px 12px 12px;
+  }
+  .dog-gallery-header { min-height: 44px; padding: 8px 35px; }
+  .dog-gallery-header h2 { font-size: 1.1rem; }
+  .dog-gallery-header p { display: none; }
+  .dog-gallery-x { top: 3px; right: 6px; }
+  .dog-roster-tabs { margin-bottom: 6px; }
+  .dog-roster-tabs select, .dog-roster-tabs button { min-height: 44px; padding: 4px; }
+  .dog-gallery-actions { gap: 5px; padding-top: 4px; }
+  .dog-gallery-actions .pill-btn { padding: 4px; min-height: 44px; }
+  .dog-original { padding: 0; }
+  .dog-breed-thumb { width: 48px; height: 48px; }
+  .dog-breed-card { min-height: 80px; }
 }
 
 /* ---------- Touch / desktop visibility ---------- */

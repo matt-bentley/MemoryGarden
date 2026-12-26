@@ -1,11 +1,22 @@
 import * as THREE from 'three';
-import { terrainHeight, GARDEN_RADIUS, makeRng } from '../core/utils';
+import { surface, weatheredRock } from './Surfaces';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { terrainHeight, GARDEN_RADIUS, makeRng, WATER_LEVEL } from '../core/utils';
+import { sunDirection } from './Sky';
+import { Canopy } from './Canopy';
 
 /** Rolling low-poly terrain with a winding path and a picket-fence-ish hedge boundary. */
 export class Garden {
   group = new THREE.Group();
   private waterMaterial!: THREE.ShaderMaterial;
+  private ripples = Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, -10, 0));
+  private nextRipple = 0;
   private gateDirections: THREE.Vector2[];
+
+  splash(position: THREE.Vector3, strength: number): void {
+    this.ripples[this.nextRipple].set(position.x - 14, -position.z - 13, this.waterMaterial.uniforms.uTime.value, strength);
+    this.nextRipple = (this.nextRipple + 1) % this.ripples.length;
+  }
 
   constructor(gatePositions: readonly THREE.Vector3[] = []) {
     this.gateDirections = gatePositions.map(position => new THREE.Vector2(position.x, position.z).normalize());
@@ -20,6 +31,34 @@ export class Garden {
     this.waterMaterial.uniforms.uTime.value = time;
   }
 
+  private groundTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 512;
+    const ctx = canvas.getContext('2d')!;
+    const rng = makeRng(903);
+    ctx.fillStyle = '#e8e8e8';
+    ctx.fillRect(0, 0, 512, 512);
+    const layer = document.createElement('canvas');
+    for (const size of [8, 32, 128, 512]) {
+      layer.width = layer.height = size;
+      const noise = layer.getContext('2d')!;
+      const pixels = noise.createImageData(size, size);
+      for (let offset = 0; offset < pixels.data.length; offset += 4) {
+        const value = 255 * rng();
+        pixels.data.fill(value, offset, offset + 3);
+        pixels.data[offset + 3] = 255;
+      }
+      noise.putImageData(pixels, 0, 0);
+      ctx.globalAlpha = size === 512 ? 0.26 : 0.14;
+      ctx.drawImage(layer, 0, 0, 512, 512);
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(36, 36);
+    texture.anisotropy = 4;
+    return texture;
+  }
+
   private buildTerrain(): void {
     const size = 180;
     const segs = 212;
@@ -28,10 +67,10 @@ export class Garden {
 
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
-    const grassA = new THREE.Color('#6e9f43');
-    const grassB = new THREE.Color('#497c36');
-    const grassC = new THREE.Color('#91b85c');
-    const pathCol = new THREE.Color('#c8a477');
+    const grassA = new THREE.Color('#50793d');
+    const grassB = new THREE.Color('#93ac51');
+    const grassC = new THREE.Color('#c5bc67');
+    const pathCol = new THREE.Color('#dfb88a');
     const pathEdge = new THREE.Color('#78954b');
     const dampBank = new THREE.Color('#61733f');
     const rng = makeRng(42);
@@ -50,9 +89,9 @@ export class Garden {
       const distToPath = Math.abs(x - pathX + edgeNoise);
       const t = rng();
       const meadowShade = Math.sin(x * 0.12 + z * 0.08) * 0.5 + 0.5;
-      c.copy(t < 0.38 ? grassA : t < 0.72 ? grassB : grassC)
-        .lerp(grassC, meadowShade * 0.18)
-        .offsetHSL((t - 0.5) * 0.018, 0, (t - 0.5) * 0.045);
+      const patch = 0.5 + 0.23 * Math.sin(x * 0.59 + Math.sin(z)) + 0.22 * Math.cos(z * 0.77 - x * 0.32);
+      c.copy(grassA).lerp(grassB, patch * 0.7 + t * 0.24)
+        .lerp(grassC, meadowShade * patch * 0.33);
 
       if (distToPath < 2.75 && Math.abs(z) < GARDEN_RADIUS) {
         const pathBlend = 1 - THREE.MathUtils.smoothstep(distToPath, 1.75, 2.75);
@@ -69,7 +108,10 @@ export class Garden {
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
 
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+    const grain = this.groundTexture();
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 1, map: grain, bumpMap: grain, bumpScale: 0.018,
+    });
     const terrain = new THREE.Mesh(geo, mat);
     terrain.receiveShadow = true;
     this.group.add(terrain);
@@ -94,77 +136,113 @@ export class Garden {
       const edgeScale = 1 + Math.sin(angle * 5 + 0.8) * 0.038 + Math.sin(angle * 9) * 0.024;
       waterPos.setXY(i, x * edgeScale, y * edgeScale);
     }
-    this.waterMaterial = new THREE.ShaderMaterial({
+    const shader = {
       uniforms: {
+        tDiffuse: { value: null },
+        textureMatrix: { value: null },
+        color: { value: null },
         uTime: { value: 0 },
-        uDeep: { value: new THREE.Color('#42838d') },
-        uShallow: { value: new THREE.Color('#8bc1a7') },
-        uGlint: { value: new THREE.Color('#d8f0cf') },
+        uRipples: { value: this.ripples },
+        uReflection: { value: 0 },
+        uSun: { value: sunDirection },
       },
-      transparent: true,
-      depthWrite: false,
       vertexShader: /* glsl */ `
-        uniform float uTime;
+        uniform mat4 textureMatrix;
+        varying vec4 vProjected;
+        varying vec3 vView;
         varying vec2 vWaterPos;
-        varying float vWave;
         void main() {
           vWaterPos = position.xy;
-          vec3 p = position;
-          vWave = sin(p.x * 1.25 + uTime * 1.1) * 0.5
-            + sin(p.y * 1.7 - uTime * 0.8) * 0.3
-            + sin((p.x + p.y) * 2.4 + uTime * 0.55) * 0.2;
-          p.z += vWave * 0.035;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+          vView = cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz;
+          vProjected = textureMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
       fragmentShader: /* glsl */ `
+        uniform sampler2D tDiffuse;
         uniform float uTime;
-        uniform vec3 uDeep;
-        uniform vec3 uShallow;
-        uniform vec3 uGlint;
+        uniform vec4 uRipples[12];
+        uniform float uReflection;
+        uniform vec3 uSun;
+        uniform vec3 color;
+        varying vec4 vProjected;
+        varying vec3 vView;
         varying vec2 vWaterPos;
-        varying float vWave;
         void main() {
-          float shore = smoothstep(2.0, 7.0, length(vWaterPos));
-          float rippleDistance = length(vWaterPos - vec2(1.6, -0.8));
-          float ripple = pow(max(0.0, sin(rippleDistance * 5.2 - uTime * 1.25)), 22.0)
-            * exp(-rippleDistance * 0.52);
-          vec3 color = mix(uDeep, uShallow, shore * 0.72 + vWave * 0.08);
-          color = mix(color, uGlint, ripple * 0.1);
-          gl_FragColor = vec4(color, 0.9);
+          vec2 point = vWaterPos;
+          float foam = 0.0;
+          vec2 waves = vec2(sin(point.y * 11.0 + sin(point.x * 4.8) + uTime * 1.6),
+                            cos(point.x * 8.5 + point.y * 5.1 - uTime * 1.2));
+          waves += 0.48 * sin(point * 24.0 + point.yx * 9.0 + uTime * 2.5);
+          for (int index = 0; index < 12; index++) {
+            vec4 pulse = uRipples[index];
+            float age = uTime - pulse.z;
+            if (age > 1.25) continue;
+            vec2 wake = point - pulse.xy;
+            float radius = length(wake);
+            float front = radius - (0.23 + age * 1.65);
+            float intensity = pulse.w * (1.0 - smoothstep(0.0, 1.25, age));
+            float crest = exp(-front * front * 24.0) * intensity;
+            waves += wake / max(radius, 0.01) * cos(front * 32.0) * crest * 5.0;
+            foam += crest * smoothstep(0.55, 1.0, sin(front * 32.0 + waves.x * 0.33));
+          }
+          vec3 normal = normalize(vec3(waves.x * 0.042, 1.0, waves.y * 0.042));
+          vec3 view = normalize(vView);
+          float fresnel = pow(1.0 - clamp(dot(normal, view), 0.0, 1.0), 3.0);
+          vec3 reflection = vec3(0.38, 0.62, 0.69);
+          if (uReflection > 0.0) {
+            vec2 uv = vProjected.xy / vProjected.w + waves * vec2(0.003, 0.011);
+            reflection = mix(reflection, texture2D(tDiffuse, uv).rgb, uReflection);
+          }
+          float shore = smoothstep(3.4, 7.0, length(point));
+          vec3 water = mix(color, vec3(0.19, 0.46, 0.33), shore);
+          float glint = pow(max(dot(reflect(-view, normal), uSun), 0.0), 520.0);
+          water = mix(water, reflection, 0.23 + 0.63 * fresnel) + vec3(5.0, 3.6, 1.8) * glint;
+          gl_FragColor = vec4(mix(water, vec3(0.82, 0.98, 1.0), min(0.85, foam)), 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
+    };
+    const water = new Reflector(waterGeo, {
+      color: '#185968', shader, textureWidth: 384, textureHeight: 384, multisample: 0,
     });
-    const water = new THREE.Mesh(
-      waterGeo,
-      this.waterMaterial,
-    );
+    this.waterMaterial = water.material as THREE.ShaderMaterial;
+    this.waterMaterial.uniforms.uRipples.value = this.ripples;
+    const reflect = water.onBeforeRender.bind(water);
+    water.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
+      const distance = camera.position.distanceTo(water.position);
+      const weight = renderer.extensions.has('EXT_color_buffer_float')
+        ? 1 - THREE.MathUtils.smoothstep(distance, 17, 25) : 0;
+      this.waterMaterial.uniforms.uReflection.value = weight;
+      if (weight > 0) reflect(renderer, scene, camera, geometry, material, group);
+    };
     water.rotation.x = -Math.PI / 2;
-    water.position.set(14, -0.04, -13);
+    water.position.set(14, WATER_LEVEL, -13);
     water.renderOrder = 1;
     this.group.add(water);
 
     // Stones around the pond
-    const stoneMats = ['#929688', '#a7a590', '#7e897c'].map(
-      (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.95 }),
-    );
+    const rock = surface('stone', '#ffffff');
+    rock.vertexColors = true;
+    const stones = new THREE.InstancedMesh(weatheredRock(), rock, 47);
+    const stone = new THREE.Object3D();
     const rng = makeRng(7);
-    for (let i = 0; i < 22; i++) {
-      const a = (i / 22) * Math.PI * 2 + rng() * 0.22;
-      const r = 7.2 + rng() * 0.8;
-      const s = 0.18 + rng() * 0.38;
-      const stone = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(s, 0),
-        stoneMats[Math.floor(rng() * stoneMats.length)],
-      );
+    for (let i = 0; i < stones.count; i++) {
+      const a = (i / stones.count) * Math.PI * 2 + rng() * 0.16;
+      const r = 6.13 + rng() * 1.65;
+      const s = 0.09 + rng() ** 2 * 0.44;
       const x = 14 + Math.cos(a) * r;
       const z = -13 + Math.sin(a) * r;
       stone.position.set(x, terrainHeight(x, z) + s * 0.2, z);
-      stone.rotation.set(rng() * Math.PI, rng() * Math.PI, 0);
-      stone.scale.y = 0.55 + rng() * 0.35;
-      stone.castShadow = true;
-      this.group.add(stone);
+      stone.rotation.set(rng() * 0.3, rng() * Math.PI, 0);
+      stone.scale.set(s * 1.2, s * (0.36 + rng() * 0.35), s * 0.81);
+      stone.updateMatrix();
+      stones.setMatrixAt(i, stone.matrix);
+      stones.setColorAt(i, new THREE.Color(['#929688', '#a7a590', '#7e897c'][i % 3]));
     }
+    stones.castShadow = stones.receiveShadow = true;
+    this.group.add(stones);
 
     this.buildPondPlants(rng);
   }
@@ -179,20 +257,19 @@ export class Garden {
     const dummy = new THREE.Object3D();
     for (let i = 0; i < 96; i++) {
       const angle = rng() * Math.PI * 2;
-      const radius = 6.75 + rng() * 1.65;
+      const radius = 5.65 + rng() * 1.65;
       const x = 14 + Math.cos(angle) * radius;
       const z = -13 + Math.sin(angle) * radius;
       const height = 0.55 + rng() * 0.9;
-      const baseY = radius < 7.1 ? -0.25 : terrainHeight(x, z);
+      const baseY = terrainHeight(x, z) - 0.085;
       dummy.position.set(x, baseY + height * 0.5, z);
       dummy.scale.set(0.8 + rng() * 0.5, height, 0.8 + rng() * 0.5);
       dummy.rotation.set((rng() - 0.5) * 0.1, rng() * Math.PI, (rng() - 0.5) * 0.12);
       dummy.updateMatrix();
       reeds.setMatrixAt(i, dummy.matrix);
       if (i < 24) {
-        dummy.position.set(x, baseY + height + 0.06, z);
+        dummy.position.add(new THREE.Vector3(0, height * 0.5 + 0.055, 0).applyQuaternion(dummy.quaternion));
         dummy.scale.set(0.8, 1.65, 0.8);
-        dummy.rotation.set(0, 0, 0);
         dummy.updateMatrix();
         cattails.setMatrixAt(i, dummy.matrix);
       }
@@ -201,30 +278,64 @@ export class Garden {
     cattails.castShadow = true;
     this.group.add(reeds, cattails);
 
-    const padGeo = new THREE.CircleGeometry(0.52, 12, 0.28, Math.PI * 1.86);
+    const padGeo = new THREE.CircleGeometry(0.52, 36, 0.28, Math.PI * 1.86);
+    const petals = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 6), new THREE.MeshStandardMaterial({ roughness: 0.71 }), 32);
+    let petal = 0;
     const padMats = ['#6c9a58', '#83a961', '#5f8b50'].map(
       (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide }),
     );
     for (let i = 0; i < 10; i++) {
       const angle = rng() * Math.PI * 2;
-      const radius = 1.2 + Math.sqrt(rng()) * 4.9;
+      const radius = 1.2 + Math.sqrt(rng()) * 4.25;
       const pad = new THREE.Mesh(padGeo, padMats[i % padMats.length]);
       pad.rotation.set(-Math.PI / 2, 0, rng() * Math.PI * 2);
-      pad.position.set(14 + Math.cos(angle) * radius, 0.01 + rng() * 0.012, -13 + Math.sin(angle) * radius);
+      pad.position.set(14 + Math.cos(angle) * radius, WATER_LEVEL + 0.012 + rng() * 0.005, -13 + Math.sin(angle) * radius);
       pad.scale.setScalar(0.65 + rng() * 0.7);
       pad.receiveShadow = true;
       this.group.add(pad);
 
       if (i === 2 || i === 7) {
-        const flower = new THREE.Mesh(
-          new THREE.SphereGeometry(0.13, 8, 5),
-          new THREE.MeshStandardMaterial({ color: '#f3ded0', roughness: 0.8 }),
-        );
-        flower.scale.y = 0.55;
-        flower.position.copy(pad.position).setY(0.09);
-        this.group.add(flower);
+        for (let index = 0; index < 16; index++) {
+          const turn = index * 2.4;
+          const inner = index >= 10;
+          const reach = inner ? 0.049 : 0.107;
+          dummy.position.copy(pad.position).add(new THREE.Vector3(Math.cos(turn) * reach, inner ? 0.1 : 0.057, Math.sin(turn) * reach));
+          dummy.rotation.set(0, -turn, inner ? 0.98 : 0.39, 'YXZ');
+          dummy.scale.set(0.125, 0.03, 0.047);
+          dummy.updateMatrix();
+          petals.setMatrixAt(petal, dummy.matrix);
+          petals.setColorAt(petal++, new THREE.Color(inner ? '#ffdc84' : '#ffe0e9'));
+        }
       }
     }
+    this.group.add(petals);
+  }
+
+  private landscapePrint(index: number, sky: string): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const context = canvas.getContext('2d')!;
+    const rng = makeRng(730 + index);
+    const gradient = context.createLinearGradient(0, 0, 0, 94);
+    gradient.addColorStop(0, sky);
+    gradient.addColorStop(1, '#ffde98');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 128, 128);
+    context.fillStyle = '#fff5ce';
+    context.beginPath();
+    context.arc(28 + rng() * 72, 30 + rng() * 20, 14, 0, Math.PI * 2);
+    context.fill();
+    for (const [layer, tint] of ['#897279', '#507567', '#244644'].entries()) {
+      context.fillStyle = tint;
+      const phase = rng() * Math.PI * 2;
+      for (let column = 0; column < 128; column++) {
+        const ridge = 63 + layer * 23 + Math.sin(column * 0.041 + phase) * 15 - rng() * (1 + layer * 2);
+        context.fillRect(column, ridge, 1, 128 - ridge);
+      }
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
   }
 
   private buildMemoryArch(): void {
@@ -235,8 +346,8 @@ export class Garden {
     arch.position.set(x, terrainHeight(x, z), z);
     arch.rotation.y = pathAngle;
 
-    const wood = new THREE.MeshStandardMaterial({ color: '#805735', roughness: 0.94, flatShading: true });
-    const darkWood = new THREE.MeshStandardMaterial({ color: '#674329', roughness: 1, flatShading: true });
+    const wood = surface('wood', '#996942');
+    const darkWood = surface('wood', '#795134');
     const postGeo = new THREE.BoxGeometry(0.3, 3.3, 0.34);
     for (const side of [-1, 1]) {
       const post = new THREE.Mesh(postGeo, wood);
@@ -289,7 +400,7 @@ export class Garden {
       frame.castShadow = true;
       card.add(frame);
 
-      const photoMat = new THREE.MeshStandardMaterial({ color: photoColors[i], roughness: 0.88 });
+      const photoMat = new THREE.MeshStandardMaterial({ map: this.landscapePrint(i, photoColors[i]), roughness: 0.88 });
       for (const face of [-1, 1]) {
         const photo = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.32), photoMat);
         photo.position.set(0, 0.06, face * 0.014);
@@ -381,6 +492,8 @@ export class Garden {
       },
     ];
 
+    const canopy = new Canopy(layers.reduce((sum, layer) => sum + layer.count, 0), 26);
+    this.group.add(canopy);
     for (const layer of layers) {
       const capacity = Math.ceil(layer.count / geometries.length);
       const variants = geometries.map((geometry, index) => new THREE.InstancedMesh(
@@ -404,6 +517,7 @@ export class Garden {
         dummy.rotation.y = rng() * Math.PI;
         dummy.updateMatrix();
         const variantIndex = i % variants.length;
+        canopy.addCrown(dummy, layer.colors[variantIndex], 1.1);
         variants[variantIndex].setMatrixAt(variantCounts[variantIndex], dummy.matrix);
         variantCounts[variantIndex]++;
       }

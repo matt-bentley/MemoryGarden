@@ -1,9 +1,11 @@
 // HUD: joystick, action buttons, scent meter, toasts, top bar.
 
 import {
+  ArrowBigUp,
   AudioLines,
   BookOpen,
   createElement,
+  Heart,
   PawPrint,
   RotateCw,
   ScanSearch,
@@ -44,6 +46,8 @@ export class HUD {
       </div>
       <div id="joystick"><div class="knob"></div></div>
       <div id="actions">
+        <button class="action-btn secondary-action trick" data-action="bow" title="Play bow (V)" aria-label="Play bow"><small>BOW</small></button>
+        <button class="action-btn secondary-action trick" data-action="jump" title="Jump (Space)" aria-label="Jump"><small>JUMP</small></button>
         <button class="action-btn secondary-action" data-action="bark" aria-label="Bark"><small>BARK</small></button>
         <button class="action-btn secondary-action" data-action="roll" aria-label="Roll"><small>ROLL</small></button>
         <button class="action-btn core-action primary" data-action="sniff" id="sniff-btn" aria-label="Sniff"><small>SNIFF</small></button>
@@ -57,6 +61,8 @@ export class HUD {
     this.setButtonIcon('[data-action="journal"]', BookOpen);
     this.setButtonIcon('[data-action="mute"]', Volume2);
     this.setButtonIcon('#paw-btn', PawPrint);
+    this.setButtonIcon('[data-action="bow"]', Heart);
+    this.setButtonIcon('[data-action="jump"]', ArrowBigUp);
     this.setButtonIcon('[data-action="bark"]', AudioLines);
     this.setButtonIcon('[data-action="roll"]', RotateCw);
     this.setButtonIcon('[data-action="sniff"]', ScanSearch);

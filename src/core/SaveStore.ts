@@ -27,6 +27,17 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 export class SaveStore {
+  async clear(): Promise<void> {
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).clear();
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+      db.close();
+    });
+  }
+
   async loadAll(): Promise<MemoryData[]> {
     const db = await openDb();
     return new Promise((resolve, reject) => {

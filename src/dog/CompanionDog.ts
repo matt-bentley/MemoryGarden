@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { silkRibbon } from '../world/Surfaces';
 import { Dog, type DogProfile } from './Dog';
 import { DogAnimator, type DogAction } from './DogAnimator';
-import { terrainHeight, damp, dampAngle } from '../core/utils';
+import { terrainHeight, damp, dampAngle, pondDepth } from '../core/utils';
 import { CirclePlayBoundary, type PlayBoundary } from '../core/PlayBoundary';
 
 type NpcState = 'idle' | 'wander' | 'pose' | 'react' | 'flee';
@@ -14,6 +15,7 @@ interface CompanionControlSnapshot {
 }
 
 const CUTE_POSES: { action: DogAction; duration: number }[] = [
+  { action: 'bow', duration: 1.1 },
   { action: 'sniff', duration: 1.5 },
   { action: 'roll', duration: 1.1 },
   { action: 'bark', duration: 0.5 },
@@ -35,9 +37,6 @@ const FLEE_AVOID_MARGIN = 1.25;
 const FLEE_AVOID_STRENGTH = 2.4;
 const FLEE_STUCK_TIME = 0.45;
 const FLEE_STUCK_PROGRESS = 0.35;
-const POND_X = 14;
-const POND_Z = -13;
-const POND_RADIUS = 7.6;
 
 /**
  * An NPC companion dog that wanders a small area doing cute poses.
@@ -45,6 +44,7 @@ const POND_RADIUS = 7.6;
  */
 export class CompanionDog {
   readonly dog: Dog;
+  private chaseRibbon = silkRibbon(0.88, 0.155, '#ed532f');
   readonly animator: DogAnimator;
   readonly position = new THREE.Vector3();
   heading = 0;
@@ -84,12 +84,17 @@ export class CompanionDog {
     this.animator = new DogAnimator(this.dog);
     this.interactionHint = this.buildInteractionHint();
     this.dog.group.add(this.interactionHint);
+    this.chaseRibbon.position.set(0.18, 0.39, 0);
+    this.chaseRibbon.rotation.y = Math.PI;
+    this.chaseRibbon.visible = false;
+    this.dog.body.add(this.chaseRibbon);
     this.colliders = colliders;
     this.boundary = boundary;
     this.collisionRadius = 0.35 * profile.scale;
 
     this.position.copy(spawnPos);
-    this.position.y = terrainHeight(spawnPos.x, spawnPos.z);
+    this.applyCollision();
+    this.position.y = terrainHeight(this.position.x, this.position.z);
     this.homePos.copy(this.position);
 
     this.dog.group.position.copy(this.position);
@@ -161,12 +166,14 @@ export class CompanionDog {
 
   /** Begin fleeing from the player (used by tag game). */
   startFlee(playerPos: THREE.Vector3): void {
+    this.chaseRibbon.visible = true;
     this.transitionTo('flee');
     this.pickFleeTarget(playerPos);
   }
 
   /** Stop fleeing and return to idle (used by tag game). */
   stopFlee(): void {
+    this.chaseRibbon.visible = false;
     this.transitionTo('idle');
   }
 
@@ -178,6 +185,9 @@ export class CompanionDog {
     const material = this.interactionHint.material;
     material.map?.dispose();
     material.dispose();
+    this.chaseRibbon.geometry.dispose();
+    const fabric = this.chaseRibbon.material;
+    if (!Array.isArray(fabric)) fabric.dispose();
     this.dog.dispose();
   }
 
@@ -237,8 +247,9 @@ export class CompanionDog {
           // Walk toward target
           const targetHeading = Math.atan2(dx, dz);
           this.heading = dampAngle(this.heading, targetHeading, 6, dt);
-          const moveX = Math.sin(this.heading) * WANDER_SPEED * dt;
-          const moveZ = Math.cos(this.heading) * WANDER_SPEED * dt;
+          const stride = WANDER_SPEED * dt * (1 - pondDepth(this.position.x, this.position.z) * 1.15);
+          const moveX = Math.sin(this.heading) * stride;
+          const moveZ = Math.cos(this.heading) * stride;
           this.position.x += moveX;
           this.position.z += moveZ;
           this.applyCollision();
@@ -275,8 +286,9 @@ export class CompanionDog {
         this.heading = dampAngle(this.heading, targetHeading, 4, dt);
         const beforeX = this.position.x;
         const beforeZ = this.position.z;
-        this.position.x += Math.sin(this.heading) * FLEE_SPEED * dt;
-        this.position.z += Math.cos(this.heading) * FLEE_SPEED * dt;
+        const stride = FLEE_SPEED * dt * (1 - pondDepth(this.position.x, this.position.z) * 1.15);
+        this.position.x += Math.sin(this.heading) * stride;
+        this.position.z += Math.cos(this.heading) * stride;
         this.applyCollision();
 
         const moved = Math.hypot(this.position.x - beforeX, this.position.z - beforeZ);
@@ -302,6 +314,10 @@ export class CompanionDog {
     // Update animator — pass speed when moving
     const speed01 = this.state === 'flee' ? 1 : this.state === 'wander' ? WANDER_SPEED / 8.5 : 0;
     this.animator.update(dt, speed01);
+    if (this.chaseRibbon.visible) {
+      this.chaseRibbon.rotation.y = Math.PI + 0.31 * Math.sin(time * 9);
+      this.chaseRibbon.rotation.z = 0.47 + 0.1 * Math.sin(time * 14);
+    }
 
     // Sideways scoot during roll
     if (this.animator.rollLateral) {
@@ -332,7 +348,7 @@ export class CompanionDog {
     );
     this.interactionHint.position.set(
       0,
-      (2.35 + Math.sin(time * 2.8) * 0.07) * inverseDogScale,
+      1.65 + (0.7 + Math.sin(time * 2.8) * 0.07) * inverseDogScale,
       0,
     );
   }
@@ -514,7 +530,6 @@ export class CompanionDog {
     for (const collider of this.colliders) {
       addAvoidance(collider.x, collider.z, collider.r + this.collisionRadius + FLEE_AVOID_MARGIN);
     }
-    addAvoidance(POND_X, POND_Z, POND_RADIUS + this.collisionRadius + FLEE_AVOID_MARGIN);
 
     const boundaryClearance = this.boundary.clearanceAt(aheadX, aheadZ, 2.4);
     if (boundaryClearance < 0) {
@@ -536,7 +551,6 @@ export class CompanionDog {
 
   private clearanceAt(x: number, z: number): number {
     let clearance = this.boundary.clearanceAt(x, z, 0.6);
-    clearance = Math.min(clearance, Math.hypot(x - POND_X, z - POND_Z) - POND_RADIUS - this.collisionRadius);
 
     for (const collider of this.colliders) {
       const colliderClearance = Math.hypot(x - collider.x, z - collider.z) - collider.r - this.collisionRadius;
@@ -568,21 +582,6 @@ export class CompanionDog {
       nx = bounded.x;
       nz = bounded.z;
 
-      // Pond
-      const pondDist = Math.hypot(nx - POND_X, nz - POND_Z);
-      const minPondDist = POND_RADIUS + this.collisionRadius;
-      if (pondDist < minPondDist) {
-        if (pondDist > 0.001) {
-          const pushX = (nx - POND_X) / pondDist;
-          const pushZ = (nz - POND_Z) / pondDist;
-          nx = POND_X + pushX * minPondDist;
-          nz = POND_Z + pushZ * minPondDist;
-        } else {
-          nx = POND_X + minPondDist;
-          nz = POND_Z;
-        }
-      }
-
       // Tree/bush colliders
       for (const c of this.colliders) {
         const d = Math.hypot(nx - c.x, nz - c.z);
@@ -598,18 +597,17 @@ export class CompanionDog {
     this.position.z = nz;
   }
 
-  /** Push companion and player apart so they don't overlap. */
-  pushApartFrom(playerPos: THREE.Vector3, playerRadius: number): void {
-    const dx = this.position.x - playerPos.x;
-    const dz = this.position.z - playerPos.z;
+  pushApartFrom(otherPos: THREE.Vector3, otherRadius: number): void {
+    const dx = this.position.x - otherPos.x;
+    const dz = this.position.z - otherPos.z;
     const dist = Math.hypot(dx, dz);
-    const minDist = this.collisionRadius + playerRadius;
-    if (dist < minDist && dist > 0.001) {
-      // Push the companion away from the player
-      const push = (minDist - dist) / dist;
-      this.position.x += dx * push;
-      this.position.z += dz * push;
-      this.applyCollision(); // re-check world boundaries
+    const minDist = this.collisionRadius + otherRadius;
+    if (dist < minDist) {
+      this.position.x = otherPos.x + (dist ? dx / dist : 1) * minDist;
+      this.position.z = otherPos.z + (dist ? dz / dist : 0) * minDist;
+      this.applyCollision();
+      this.position.y = terrainHeight(this.position.x, this.position.z);
+      this.dog.group.position.copy(this.position);
     }
   }
 }

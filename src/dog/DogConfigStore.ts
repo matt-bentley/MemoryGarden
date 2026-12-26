@@ -1,21 +1,28 @@
-import { defaultDogConfig, sanitizeDogConfig, type DogConfig } from './DogConfig';
+import { bambiConfig, defaultDogConfig, sanitizeDogConfig, type DogConfig } from './DogConfig';
 
-export type DogSlotId = 'first' | 'second';
+export const FIRST_CUSTOM = 2;
 
 export interface DogRoster {
-  active: DogSlotId;
-  first: DogConfig;
-  second: DogConfig;
+  active: number;
+  companion: number;
+  dogs: DogConfig[];
 }
 
-interface StoredDogRoster {
-  version: 2;
-  roster: DogRoster;
+export function starterRoster(): DogRoster {
+  return { active: 0, companion: 1, dogs: [defaultDogConfig(), bambiConfig()] };
 }
 
-interface LegacyStoredDogConfig {
-  version: 1;
-  dog: DogConfig;
+function normalize(active: number, companion: number, custom: unknown[]): DogRoster {
+  const roster = starterRoster();
+  for (const entry of custom) {
+    const dog = sanitizeDogConfig(entry);
+    if (/^(ziggy|bambi)$/i.test(dog.name)) dog.name += ' II';
+    roster.dogs.push(dog);
+  }
+  const valid = (slot: number) => Number.isInteger(slot) && slot >= 0 && slot < roster.dogs.length;
+  roster.active = valid(active) ? active : 0;
+  roster.companion = valid(companion) && companion !== roster.active ? companion : roster.active === 1 ? 0 : 1;
+  return roster;
 }
 
 const STORAGE_KEY = 'memory-garden.dog-config.v1';
@@ -23,45 +30,45 @@ const STORAGE_KEY = 'memory-garden.dog-config.v1';
 export class DogConfigStore {
   load(): DogRoster {
     try {
-      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as StoredDogRoster | LegacyStoredDogConfig | null;
-      if (parsed?.version === 2) return this.sanitizeRoster(parsed.roster);
-      if (parsed?.version === 1) {
-        return { active: 'first', first: sanitizeDogConfig(parsed.dog), second: this.defaultCompanion() };
+      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+      if (parsed?.version === 3 && Array.isArray(parsed.custom)) return normalize(parsed.active, parsed.companion, parsed.custom);
+      if (parsed?.version === 1 || parsed?.version === 2) {
+        const legacy = parsed.version === 1 ? { first: parsed.dog, second: bambiConfig() } : parsed.roster;
+        const defaults = starterRoster().dogs;
+        if (parsed.version === 2) {
+          defaults[1].build.bodyWidth = 0.9;
+          defaults[1].build.legLength = 1;
+        }
+        const custom: DogConfig[] = [];
+        const slots = [legacy.first, legacy.second].map(value => {
+          const dog = sanitizeDogConfig(value);
+          const match = defaults.findIndex(original => JSON.stringify(original) === JSON.stringify({
+            ...dog, colors: { ...dog.colors, collar: original.colors.collar },
+          }));
+          if (match >= 0) return match;
+          custom.push(dog);
+          return FIRST_CUSTOM + custom.length - 1;
+        });
+        const active = legacy.active === 'second' ? 1 : 0;
+        return normalize(slots[active], slots[1 - active], custom);
       }
+      if (localStorage.getItem('dog-profile') === 'Bambi') return normalize(1, 0, []);
     } catch {
-      // Fall through to the legacy preference.
+      return starterRoster();
     }
-
-    const legacy = localStorage.getItem('dog-profile');
-    if (legacy === 'Bambi') {
-      return { active: 'first', first: this.defaultCompanion(), second: defaultDogConfig() };
-    }
-    return { active: 'first', first: defaultDogConfig(), second: this.defaultCompanion() };
+    return starterRoster();
   }
 
   save(roster: DogRoster): DogRoster {
-    const safe = this.sanitizeRoster(roster);
-    const stored: StoredDogRoster = { version: 2, roster: safe };
+    const safe = normalize(roster.active, roster.companion, roster.dogs.slice(FIRST_CUSTOM));
+    const stored = { version: 3, active: safe.active, companion: safe.companion, custom: safe.dogs.slice(FIRST_CUSTOM) };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
     localStorage.removeItem('dog-profile');
     return safe;
   }
 
-  private sanitizeRoster(value: DogRoster): DogRoster {
-    return {
-      active: value.active === 'second' ? 'second' : 'first',
-      first: sanitizeDogConfig(value.first),
-      second: sanitizeDogConfig(value.second),
-    };
-  }
-
-  private defaultCompanion(): DogConfig {
-    const bambi = defaultDogConfig('cavapoo');
-    return sanitizeDogConfig({
-      ...bambi,
-      name: 'Bambi',
-      colors: { body: '#d4b88c', accent: '#b48b64', marking: '#fffdf7', nose: '#6b422f', paws: '#fffdf7' },
-      build: { bodyWidth: 0.9, legLength: 1, earLength: 1.15, tailFluff: 0.7 },
-    });
+  clear(): void {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem('dog-profile');
   }
 }

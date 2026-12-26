@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { paintedRail, silkRibbon, surface } from '../world/Surfaces';
 import { clamp, damp, terrainHeight } from '../core/utils';
 import type { DogSurfaceOverride } from '../dog/DogController';
 import type { MiniGame, MiniGameCallbacks, MiniGameStatus } from './MiniGameTypes';
@@ -448,8 +450,7 @@ export class AgilityCourseGame implements MiniGame {
 
   private buildStartGate(): THREE.Group {
     const gate = new THREE.Group();
-    const postMat = new THREE.MeshStandardMaterial({ color: '#fff4ce', roughness: 0.8 });
-    const tapeMat = new THREE.MeshStandardMaterial({ color: '#e0913a', roughness: 0.7 });
+    const postMat = surface('wood', '#fff4ce');
 
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.8, 0.035, 8, 64), this.startRingMaterial);
     ring.rotation.x = Math.PI / 2;
@@ -463,12 +464,13 @@ export class AgilityCourseGame implements MiniGame {
       post.receiveShadow = true;
       gate.add(post);
 
-      const flag = this.makeBox(0.44, 0.22, 0.05, side > 0 ? '#7e9160' : '#b65b3a');
-      flag.position.set(side * 1.15, 1.35, -0.22);
+      const flag = silkRibbon(0.64, 0.28, side > 0 ? '#598671' : '#cd5338');
+      flag.position.set(side * 1.15, 1.35, 0);
+      flag.rotation.y = side > 0 ? 0 : Math.PI;
       gate.add(flag);
     }
 
-    const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.55, 10), tapeMat);
+    const topBar = paintedRail(0.067, 2.55, '#e0913a');
     topBar.rotation.z = Math.PI / 2;
     topBar.position.y = 1.55;
     topBar.castShadow = true;
@@ -479,8 +481,7 @@ export class AgilityCourseGame implements MiniGame {
   private buildJump(label: string, along: number): CourseObstacle {
     const jump = new THREE.Group();
     const markerMaterial = this.addGroundMarker(jump, 1.35, '#ffe9a8');
-    const postMat = new THREE.MeshStandardMaterial({ color: '#fff4ce', roughness: 0.75 });
-    const barMat = new THREE.MeshStandardMaterial({ color: '#b65b3a', roughness: 0.68 });
+    const postMat = surface('wood', '#fff4ce');
 
     for (const side of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.92, 10), postMat);
@@ -494,7 +495,7 @@ export class AgilityCourseGame implements MiniGame {
       jump.add(foot);
     }
 
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 2.22, 10), barMat);
+    const bar = paintedRail(0.052, 2.32, '#c1432e');
     bar.rotation.z = Math.PI / 2;
     bar.position.y = 0.72;
     bar.castShadow = true;
@@ -559,7 +560,7 @@ export class AgilityCourseGame implements MiniGame {
 
     const pivot = new THREE.Mesh(
       new THREE.CylinderGeometry(0.18, 0.18, 2.1, 12),
-      new THREE.MeshStandardMaterial({ color: '#8a6a48', roughness: 0.82 }),
+      surface('wood', '#8a6a48'),
     );
     pivot.rotation.z = Math.PI / 2;
     pivot.position.y = SEESAW_BASE_HEIGHT - 0.22;
@@ -573,7 +574,7 @@ export class AgilityCourseGame implements MiniGame {
   private buildFinish(along: number): CourseObstacle {
     const finish = new THREE.Group();
     const markerMaterial = this.addGroundMarker(finish, 1.55, '#7e9160');
-    const ringMat = new THREE.MeshStandardMaterial({ color: '#fff4ce', roughness: 0.72 });
+    const ringMat = surface('fabric', '#fff4ce');
 
     const hoop = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.06, 10, 64), ringMat);
     hoop.position.y = 1.12;
@@ -581,9 +582,9 @@ export class AgilityCourseGame implements MiniGame {
     finish.add(hoop);
 
     for (const side of [-1, 1]) {
-      const ribbon = this.makeBox(0.22, 0.58, 0.05, side > 0 ? '#7e9160' : '#e0913a');
-      ribbon.position.set(side * 1.34, 0.86, 0);
-      ribbon.rotation.z = side * 0.12;
+      const ribbon = silkRibbon(0.64, 0.22, side > 0 ? '#598671' : '#e0913a');
+      ribbon.position.set(side * 1.15, 1.13, 0);
+      ribbon.rotation.z = -Math.PI / 2 + 0.23 + side * 0.4;
       finish.add(ribbon);
     }
 
@@ -601,8 +602,8 @@ export class AgilityCourseGame implements MiniGame {
 
   private makeBox(width: number, height: number, depth: number, color: string): THREE.Mesh {
     const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(width, height, depth),
-      new THREE.MeshStandardMaterial({ color, roughness: 0.82 }),
+      new RoundedBoxGeometry(width, height, depth, 1, 0.014),
+      surface('wood', color),
     );
     mesh.castShadow = true;
     mesh.receiveShadow = true;

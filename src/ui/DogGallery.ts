@@ -2,6 +2,7 @@ import {
   cloneDogConfig,
   defaultDogConfig,
   DOG_BREED_LIST,
+  DOG_BREEDS,
   DOG_COLOR_SWATCHES,
   sanitizeDogConfig,
   type DogBuild,
@@ -9,17 +10,19 @@ import {
   type DogConfig,
   type DogBreedId,
 } from '../dog/DogConfig';
-import { type DogRoster, type DogSlotId } from '../dog/DogConfigStore';
-import { createElement, RotateCcw, RotateCw, type IconNode } from 'lucide';
+import { FIRST_CUSTOM, starterRoster, type DogRoster } from '../dog/DogConfigStore';
+import { createElement, Plus, RotateCcw, RotateCw, type IconNode } from 'lucide';
 
-const BUILD_CONTROLS: { key: keyof DogBuild; label: string; min: number; max: number; step: number }[] = [
-  { key: 'bodyWidth', label: 'Build', min: 0.78, max: 1.18, step: 0.02 },
-  { key: 'legLength', label: 'Legs', min: 0.72, max: 1.38, step: 0.02 },
-  { key: 'earLength', label: 'Ears', min: 0.62, max: 1.28, step: 0.02 },
-  { key: 'tailFluff', label: 'Tail', min: 0.55, max: 1.25, step: 0.02 },
+const BUILD_CONTROLS: { key: keyof DogBuild; label: string }[] = [
+  { key: 'size', label: 'Size' },
+  { key: 'bodyWidth', label: 'Build' },
+  { key: 'legLength', label: 'Legs' },
+  { key: 'earLength', label: 'Ears' },
+  { key: 'tailFluff', label: 'Tail' },
 ];
 
 const COLOR_CONTROLS: { key: keyof DogColors; label: string; values: readonly string[] }[] = [
+  { key: 'collar', label: 'Collar', values: DOG_COLOR_SWATCHES.collar },
   { key: 'body', label: 'Coat', values: DOG_COLOR_SWATCHES.body },
   { key: 'accent', label: 'Ears', values: DOG_COLOR_SWATCHES.accent },
   { key: 'marking', label: 'Markings', values: DOG_COLOR_SWATCHES.marking },
@@ -31,19 +34,18 @@ const COLOR_CONTROLS: { key: keyof DogColors; label: string; values: readonly st
 export class DogGallery {
   private overlay: HTMLElement;
   private draft = defaultDogConfig();
-  private roster: DogRoster = { active: 'first', first: defaultDogConfig(), second: defaultDogConfig() };
-  private selectedSlot: DogSlotId = 'first';
+  private roster = starterRoster();
+  private selectedSlot = 0;
   private previousFocus: HTMLElement | null = null;
   private previewFrame = 0;
   private dragPointer = -1;
   private dragX = 0;
   private dragDistance = 0;
-  isOpen = false;
+    isOpen = false;
 
   onPreviewChange: ((config: DogConfig) => void) | null = null;
   onPreviewRotate: ((radians: number) => void) | null = null;
-  onApply: ((roster: DogRoster) => void) | null = null;
-  onSwitch: ((roster: DogRoster, slot: DogSlotId) => void) | null = null;
+    onApply: ((roster: DogRoster) => void) | null = null;
   onCancel: (() => void) | null = null;
 
   constructor() {
@@ -60,11 +62,13 @@ export class DogGallery {
           <p>Dog-eared favourites</p>
           <h2 id="dog-gallery-title">My Dog Album</h2>
         </header>
-        <div class="dog-roster-tabs" role="tablist" aria-label="Choose a dog to customize">
-          <button type="button" role="tab" data-dog-slot="first"><span></span><strong></strong></button>
-          <button type="button" role="tab" data-dog-slot="second"><span></span><strong></strong></button>
+        <div class="dog-roster-tabs">
+          <select aria-label="Choose a dog"></select>
+          <button type="button" class="dog-add">Add dog</button>
         </div>
         <div class="dog-gallery-scroll">
+          <div class="dog-original"></div>
+          <fieldset class="dog-edit">
           <fieldset class="dog-breed-fieldset">
             <legend>Choose a breed</legend>
             <div class="dog-breed-grid"></div>
@@ -76,31 +80,37 @@ export class DogGallery {
             <legend>Shape and size</legend>
             <div class="dog-build-controls"></div>
           </fieldset>
+          <button class="pill-btn secondary dog-reset" type="button">Restore breed defaults</button>
+          </fieldset>
         </div>
         <footer class="dog-gallery-actions">
-          <button class="pill-btn secondary dog-reset" type="button">↺ Reset</button>
-          <button class="pill-btn secondary dog-cancel" type="button">Cancel</button>
-          <button class="pill-btn dog-switch" type="button"></button>
-          <button class="pill-btn dog-apply" type="button">Apply</button>
+          <button class="pill-btn secondary dog-friend" type="button">Set companion</button>
+          <button class="pill-btn dog-switch" type="button">Play as dog</button>
+          <button class="pill-btn dog-apply" type="button">Save album</button>
         </footer>
       </section>
     `;
     document.body.appendChild(this.overlay);
+    this.setButtonIcon('.dog-add', Plus);
     this.setButtonIcon('[data-preview-turn="left"]', RotateCcw);
     this.setButtonIcon('[data-preview-turn="right"]', RotateCw);
     this.renderControls();
     this.bindEvents();
   }
 
-  show(roster: DogRoster): void {
-    this.roster = this.cloneRoster(roster);
+  show(roster: DogRoster, portrait: (config: DogConfig) => string): void {
+    for (const breed of DOG_BREED_LIST) {
+      const image = this.overlay.querySelector<HTMLImageElement>(`[data-breed="${breed.id}"] img`)!;
+      if (!image.hasAttribute('src')) image.src = portrait(breed.defaults);
+    }
+    this.roster = structuredClone(roster);
     this.selectedSlot = roster.active;
-    this.draft = cloneDogConfig(this.roster[this.selectedSlot]);
+    this.draft = cloneDogConfig(this.roster.dogs[this.selectedSlot]);
     this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.syncControls();
     this.isOpen = true;
     this.overlay.classList.add('show');
-    requestAnimationFrame(() => this.overlay.querySelector<HTMLButtonElement>('.dog-breed-card.active')?.focus());
+    this.overlay.querySelector('select')!.focus();
   }
 
   close(): void {
@@ -117,7 +127,8 @@ export class DogGallery {
       button.type = 'button';
       button.className = 'dog-breed-card';
       button.dataset.breed = breed.id;
-      button.innerHTML = `<span class="dog-breed-thumb" aria-hidden="true">🐾</span><strong>${breed.name}</strong><small>${breed.description}</small>`;
+      button.innerHTML = `<img class="dog-breed-thumb" alt=""><strong>${breed.name}</strong>`;
+      button.title = breed.description;
       breedGrid.appendChild(button);
     }
 
@@ -149,12 +160,21 @@ export class DogGallery {
     for (const control of BUILD_CONTROLS) {
       const label = document.createElement('label');
       label.className = 'dog-range-label';
-      label.innerHTML = `<span>${control.label}</span><input type="range" data-build="${control.key}" min="${control.min}" max="${control.max}" step="${control.step}">`;
+      label.innerHTML = `<span>${control.label}</span><input type="range" data-build="${control.key}" step="${control.key === 'size' ? 0.01 : 0.02}">`;
+      if (control.key === 'size') label.insertAdjacentHTML('beforeend', '<output></output>');
       buildControls.appendChild(label);
     }
   }
 
   private bindEvents(): void {
+    const picker = this.overlay.querySelector('select')!;
+    picker.addEventListener('change', () => this.selectSlot(picker.selectedIndex));
+    this.bindCommand('.dog-add', () => {
+      const dog = defaultDogConfig();
+      dog.name = `Pup ${this.roster.dogs.length - FIRST_CUSTOM + 1}`;
+      this.roster.dogs.push(dog);
+      this.selectSlot(this.roster.dogs.length - 1);
+    });
     this.overlay.addEventListener('pointerdown', (event) => {
       const target = event.target as HTMLElement;
       if (target === this.overlay) {
@@ -165,12 +185,10 @@ export class DogGallery {
         this.overlay.setPointerCapture(event.pointerId);
         return;
       }
-      const slotButton = target.closest<HTMLButtonElement>('[data-dog-slot]');
-      if (slotButton) {
-        event.preventDefault();
-        this.selectSlot(slotButton.dataset.dogSlot as DogSlotId);
-        return;
-      }
+    });
+    this.overlay.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement;
+      if (this.selectedSlot < FIRST_CUSTOM) return;
       const breedButton = target.closest<HTMLButtonElement>('[data-breed]');
       if (breedButton) {
         event.preventDefault();
@@ -221,26 +239,28 @@ export class DogGallery {
     for (const input of this.overlay.querySelectorAll<HTMLInputElement>('[data-build]')) {
       input.addEventListener('input', () => {
         this.draft.build[input.dataset.build as keyof DogBuild] = Number(input.value);
+        if (input.dataset.build === 'size') this.syncSize(input);
         this.queuePreview();
       });
     }
     this.bindCommand('.dog-gallery-x', () => this.cancel());
     this.bindCommand('[data-preview-turn="left"]', () => this.onPreviewRotate?.(-Math.PI / 4));
     this.bindCommand('[data-preview-turn="right"]', () => this.onPreviewRotate?.(Math.PI / 4));
-    this.bindCommand('.dog-cancel', () => this.cancel());
     this.bindCommand('.dog-reset', () => {
-      this.draft = defaultDogConfig(this.draft.breedId);
+      this.draft = { ...defaultDogConfig(this.draft.breedId), name: this.draft.name };
       this.syncControls();
       this.queuePreview();
     });
     this.bindCommand('.dog-switch', () => {
-      this.commitDraft();
-      this.onSwitch?.(this.cloneRoster(this.roster), this.selectedSlot);
+      if (this.selectedSlot === this.roster.companion) this.roster.companion = this.roster.active;
+      this.roster.active = this.selectedSlot;
+      this.apply();
     });
-    this.bindCommand('.dog-apply', () => {
-      this.commitDraft();
-      this.onApply?.(this.cloneRoster(this.roster));
+    this.bindCommand('.dog-friend', () => {
+      this.roster.companion = this.selectedSlot;
+      this.apply();
     });
+    this.bindCommand('.dog-apply', () => this.apply());
 
     document.addEventListener('keydown', (event) => {
       if (!this.isOpen) return;
@@ -250,7 +270,7 @@ export class DogGallery {
         this.cancel();
         return;
       }
-      if (event.target instanceof HTMLInputElement) return;
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         event.stopPropagation();
@@ -265,6 +285,9 @@ export class DogGallery {
   }
 
   private bindCommand(selector: string, action: () => void): void {
+    this.overlay.querySelector(selector)!.addEventListener('click', event => {
+      if ((event as MouseEvent).detail === 0) action();
+    });
     this.overlay.querySelector(selector)!.addEventListener('pointerdown', (event) => {
       event.preventDefault();
       action();
@@ -292,24 +315,44 @@ export class DogGallery {
       input.parentElement!.classList.toggle('active', !presets.includes(this.draft.colors[key]));
     }
     for (const input of this.overlay.querySelectorAll<HTMLInputElement>('[data-build]')) {
-      input.value = String(this.draft.build[input.dataset.build as keyof DogBuild]);
+      const key = input.dataset.build as keyof DogBuild;
+      const [min, max] = DOG_BREEDS[this.draft.breedId].limits[key];
+      input.min = String(min);
+      input.max = String(max);
+      input.value = String(this.draft.build[key]);
+      if (key === 'size') this.syncSize(input);
     }
   }
 
+  private syncSize(input: HTMLInputElement): void {
+    const percent = `${Math.round(this.draft.build.size * 100)}%`;
+    input.setAttribute('aria-valuetext', percent);
+    input.parentElement!.querySelector('output')!.value = percent;
+  }
+
   private syncRosterControls(): void {
-    for (const button of this.overlay.querySelectorAll<HTMLButtonElement>('[data-dog-slot]')) {
-      const slot = button.dataset.dogSlot as DogSlotId;
-      const selected = slot === this.selectedSlot;
-      const active = slot === this.roster.active;
-      button.classList.toggle('active', selected);
-      button.setAttribute('aria-selected', String(selected));
-      button.querySelector('span')!.textContent = active ? 'Playing' : 'Companion';
-      button.querySelector('strong')!.textContent = slot === this.selectedSlot ? this.draft.name : this.roster[slot].name;
+    const selected = this.selectedSlot;
+    const picker = this.overlay.querySelector('select')!;
+    picker.replaceChildren(...this.roster.dogs.map((dog, slot) => {
+      const role = slot === this.roster.active ? ' (playing)' : slot === this.roster.companion ? ' (companion)' : '';
+      return new Option((slot === selected ? this.draft.name : dog.name) + role, String(slot));
+    }));
+    picker.selectedIndex = selected;
+    const locked = selected < FIRST_CUSTOM;
+    const edit = this.overlay.querySelector<HTMLFieldSetElement>('.dog-edit')!;
+    edit.disabled = edit.hidden = locked;
+    const profile = this.overlay.querySelector<HTMLElement>('.dog-original')!;
+    profile.hidden = !locked;
+    if (locked) {
+      profile.innerHTML = '<strong></strong><span></span><p></p>';
+      profile.querySelector('span')!.textContent = DOG_BREEDS[this.draft.breedId].name;
+      profile.querySelector('strong')!.textContent = this.draft.name;
+      profile.querySelector('p')!.textContent = selected === 0 ? 'Golden curls, teal collar'
+        : `Honey curls, pink collar, ${Math.round(this.draft.build.size * 100)}% size`;
     }
-    const switchButton = this.overlay.querySelector<HTMLButtonElement>('.dog-switch')!;
-    const canSwitch = this.selectedSlot !== this.roster.active;
-    switchButton.hidden = !canSwitch;
-    switchButton.textContent = `Play as ${this.draft.name}`;
+    this.overlay.querySelector<HTMLButtonElement>('.dog-switch')!.hidden = selected === this.roster.active;
+    this.overlay.querySelector<HTMLButtonElement>('.dog-switch')!.textContent = `Play as ${this.draft.name}`;
+    this.overlay.querySelector<HTMLButtonElement>('.dog-friend')!.hidden = selected === this.roster.active || selected === this.roster.companion;
   }
 
   private queuePreview(): void {
@@ -317,29 +360,26 @@ export class DogGallery {
     this.previewFrame = requestAnimationFrame(() => this.onPreviewChange?.(sanitizeDogConfig(this.draft)));
   }
 
-  private selectSlot(slot: DogSlotId): void {
+  private selectSlot(slot: number): void {
     if (slot === this.selectedSlot) return;
     this.commitDraft();
     this.selectedSlot = slot;
-    this.draft = cloneDogConfig(this.roster[slot]);
+    this.draft = cloneDogConfig(this.roster.dogs[slot]);
+    this.overlay.querySelector('.dog-gallery-scroll')!.scrollTop = 0;
     this.syncControls();
     this.queuePreview();
   }
 
   private commitDraft(): void {
-    this.roster[this.selectedSlot] = sanitizeDogConfig(this.draft);
+    if (this.selectedSlot >= FIRST_CUSTOM) this.roster.dogs[this.selectedSlot] = sanitizeDogConfig(this.draft);
   }
 
-  private cloneRoster(roster: DogRoster): DogRoster {
-    return {
-      active: roster.active,
-      first: cloneDogConfig(roster.first),
-      second: cloneDogConfig(roster.second),
-    };
+  private apply(): void {
+    this.commitDraft();
+    this.onApply?.(this.roster);
   }
 
   private cancel(): void {
-    this.close();
     this.onCancel?.();
   }
 }

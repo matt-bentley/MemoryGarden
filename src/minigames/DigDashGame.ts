@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { soilMound } from '../world/Surfaces';
 import { terrainHeight } from '../core/utils';
 import type { MiniGame, MiniGameAction, MiniGameCallbacks, MiniGameStatus } from './MiniGameTypes';
 import { MiniGameSpotPicker } from './MiniGameSpotPicker';
@@ -122,8 +123,9 @@ export class DigDashGame implements MiniGame {
     this.timer = 0;
     for (const mound of this.mounds) {
       this.group.remove(mound.group);
-      for (const child of mound.group.children) {
+      mound.group.traverse(child => {
         if (child instanceof THREE.Mesh) {
+          if (child instanceof THREE.InstancedMesh) child.dispose();
           child.geometry.dispose();
           if (Array.isArray(child.material)) {
             for (const mat of child.material) mat.dispose();
@@ -131,7 +133,7 @@ export class DigDashGame implements MiniGame {
             child.material.dispose();
           }
         }
-      }
+      });
     }
     this.mounds = [];
     this.group.visible = false;
@@ -165,17 +167,7 @@ export class DigDashGame implements MiniGame {
     const mound = new THREE.Group();
     mound.position.set(pos.x, terrainHeight(pos.x, pos.z) + 0.02, pos.z);
 
-    const dirtMat = new THREE.MeshStandardMaterial({ color: '#8a6a48', roughness: 0.95 });
-    const hiMat = new THREE.MeshStandardMaterial({ color: '#c79a65', roughness: 0.9 });
-    const base = new THREE.Mesh(new THREE.SphereGeometry(0.7, 16, 8), dirtMat);
-    base.scale.set(1.25, 0.28, 0.82);
-    base.castShadow = true;
-    base.receiveShadow = true;
-
-    const pebble = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), hiMat);
-    pebble.position.set(0.25, 0.18, -0.12);
-    pebble.scale.set(1.2, 0.55, 0.8);
-    pebble.castShadow = true;
+    const base = soilMound(Math.round(pos.x * 100 + pos.z * 71));
 
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(0.92, 0.025, 8, 48),
@@ -184,7 +176,7 @@ export class DigDashGame implements MiniGame {
     ring.rotation.x = Math.PI / 2;
     ring.position.y = 0.03;
 
-    mound.add(ring, base, pebble);
+    mound.add(ring, base);
     return mound;
   }
 }

@@ -23,7 +23,8 @@ export class DogGalleryPreview {
 
   setConfig(config: DogConfig): void {
     if (!this.dog) return;
-    this.rebuild(config);
+    if (config.breedId === this.dog.profile.breedId) this.dog.setAppearance(resolveDogProfile(config));
+    else this.rebuild(config);
   }
 
   rotateBy(radians: number): void {
@@ -37,16 +38,37 @@ export class DogGalleryPreview {
     this.dog.group.rotation.y = this.rotation + Math.sin(time * 0.45) * 0.04;
 
     const scale = this.dog.profile.scale;
-    const mobile = window.innerWidth <= 760;
-    const cameraPosition = this.position.clone().add(mobile
-      ? new THREE.Vector3(5.8 * scale, 3.1 * scale, 5.9 * scale)
-      : new THREE.Vector3(4.2 * scale, 2.45 * scale, 4.4 * scale));
-    camera.position.lerp(cameraPosition, Math.min(1, dt * 8));
-    camera.lookAt(
-      this.position.x,
-      this.position.y + (mobile ? -0.75 : 0.78 * scale),
-      this.position.z,
-    );
+    const mobile = window.innerWidth <= 760 && innerHeight >= innerWidth;
+    const distance = mobile ? 7.5 : 4;
+    camera.position.set(this.position.x + distance * 0.96, this.position.y + 1.3, this.position.z + distance * 0.28);
+    camera.lookAt(this.position.x, this.position.y + 0.79 * scale, this.position.z);
+    camera.setViewOffset(innerWidth, innerHeight, mobile ? 0 : Math.min(240, innerWidth * 0.23),
+      mobile ? innerHeight * 0.32 : 0, innerWidth, innerHeight);
+  }
+
+  portrait(renderer: THREE.WebGLRenderer, config: DogConfig): string {
+    const studio = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 10);
+    const dog = new Dog(resolveDogProfile(config));
+    dog.group.scale.setScalar(1);
+    const center = dog.head.getWorldPosition(new THREE.Vector3());
+    center.y += 0.22;
+    camera.position.copy(center).add(new THREE.Vector3(2.28, 0.2, 0.72));
+    camera.lookAt(center);
+    const key = new THREE.DirectionalLight('#ffedce', 2.6);
+    key.position.set(4, 5, 3);
+    studio.add(dog.group, key, new THREE.HemisphereLight('#fffaff', '#bf9469', 1.65));
+    studio.background = new THREE.Color('#efe1bd');
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const viewport = renderer.getViewport(new THREE.Vector4());
+    renderer.setViewport(0, 0, 128, 128);
+    renderer.render(studio, camera);
+    const size = Math.round(128 * renderer.getPixelRatio());
+    canvas.getContext('2d')!.drawImage(renderer.domElement, 0, renderer.domElement.height - size, size, size, 0, 0, 128, 128);
+    renderer.setViewport(viewport);
+    dog.dispose();
+    return canvas.toDataURL();
   }
 
   hide(): void {
