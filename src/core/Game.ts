@@ -398,7 +398,7 @@ export class Game {
       case 'bow':
         if (this.uiOpen || this.activeMiniGame?.isActive || this.tagGame.isActive) return;
         if (action === 'jump') this.controller.hop();
-        else this.controller.animator.play('bow', 1.1);
+        else if (this.controller.animator.play('bow', 1.1)) this.callCompanions();
         break;
       case 'sniff': {
         if (this.card.isOpen || this.journal.isOpen || this.dogGallery.isOpen) return;
@@ -489,6 +489,7 @@ export class Game {
           this.audio.woof(1 / this.dog.profile.scale);
           this.controller.animator.wagBoost = 1.2;
           this.critters.scatterFrom(this.controller.position.x, this.controller.position.z);
+          if (!this.tagGame.isActive && !this.uiOpen) this.callCompanions();
         }
         break;
       }
@@ -529,6 +530,10 @@ export class Game {
         this.woodlandRaceMenu.close();
         break;
     }
+  }
+
+  private callCompanions(): void {
+    for (const friend of this.companions.values()) friend.comeToPlayer();
   }
 
   private handleMiniGameAction(action: MiniGameAction): boolean {

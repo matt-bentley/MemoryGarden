@@ -5,7 +5,7 @@ import { DogAnimator, type DogAction } from './DogAnimator';
 import { terrainHeight, damp, dampAngle, pondDepth } from '../core/utils';
 import { CirclePlayBoundary, type PlayBoundary } from '../core/PlayBoundary';
 
-type NpcState = 'idle' | 'wander' | 'pose' | 'react' | 'flee';
+type NpcState = 'idle' | 'wander' | 'pose' | 'react' | 'approach' | 'flee';
 
 interface CompanionControlSnapshot {
   position: THREE.Vector3;
@@ -24,6 +24,9 @@ const CUTE_POSES: { action: DogAction; duration: number }[] = [
 const WANDER_SPEED = 2;
 const WANDER_RADIUS = 4;
 const REACT_DIST = 4;
+const APPROACH_SPEED = 5;
+const APPROACH_DIST = 1.8;
+const APPROACH_TIMEOUT = 20;
 const IDLE_MIN = 3;
 const IDLE_MAX = 6;
 const FLEE_SPEED = 8.5;
@@ -164,6 +167,12 @@ export class CompanionDog {
     this.dog.group.rotation.set(0, this.heading - Math.PI / 2, 0);
   }
 
+  comeToPlayer(): void {
+    if (this.isRaceControlled || this.state === 'flee') return;
+    this.animator.resetAction();
+    this.transitionTo('approach');
+  }
+
   /** Begin fleeing from the player (used by tag game). */
   startFlee(playerPos: THREE.Vector3): void {
     this.chaseRibbon.visible = true;
@@ -202,9 +211,10 @@ export class CompanionDog {
     );
 
     // --- Player proximity reaction ---
-    if (this.state === 'flee') {
-      // Skip normal proximity reaction while fleeing
-    } else if (distToPlayer < REACT_DIST && this.state !== 'pose') {
+    if (this.state === 'approach' && (distToPlayer <= APPROACH_DIST || this.stateTimer >= APPROACH_TIMEOUT)) {
+      this.transitionTo('idle');
+    }
+    if (distToPlayer < REACT_DIST && this.state !== 'pose' && this.state !== 'flee' && this.state !== 'approach') {
       if (this.state !== 'react') {
         this.transitionTo('react');
       }
@@ -265,6 +275,20 @@ export class CompanionDog {
         // Reaction is handled above in the proximity section
         break;
 
+      case 'approach': {
+        const direction = this.steerDirection(
+          (playerPos.x - this.position.x) / distToPlayer,
+          (playerPos.z - this.position.z) / distToPlayer,
+          Math.min(FLEE_AVOID_LOOKAHEAD, distToPlayer - APPROACH_DIST),
+        );
+        this.heading = dampAngle(this.heading, Math.atan2(direction.x, direction.z), 9, dt);
+        const stride = APPROACH_SPEED * dt * (1 - pondDepth(this.position.x, this.position.z) * 1.15);
+        this.position.x += Math.sin(this.heading) * stride;
+        this.position.z += Math.cos(this.heading) * stride;
+        this.applyCollision();
+        break;
+      }
+
       case 'flee': {
         this.fleeRetargetTimer += dt;
         let targetOffsetX = this.fleeTarget.x - this.position.x;
@@ -281,7 +305,7 @@ export class CompanionDog {
 
         const desiredX = targetDist > 0.001 ? targetOffsetX / targetDist : Math.sin(this.heading);
         const desiredZ = targetDist > 0.001 ? targetOffsetZ / targetDist : Math.cos(this.heading);
-        const steer = this.steerFleeDirection(desiredX, desiredZ);
+        const steer = this.steerDirection(desiredX, desiredZ, FLEE_AVOID_LOOKAHEAD);
         const targetHeading = Math.atan2(steer.x, steer.z);
         this.heading = dampAngle(this.heading, targetHeading, 4, dt);
         const beforeX = this.position.x;
@@ -312,8 +336,10 @@ export class CompanionDog {
     this.dog.group.rotation.y = this.heading - Math.PI / 2; // model faces +X
 
     // Update animator — pass speed when moving
-    const speed01 = this.state === 'flee' ? 1 : this.state === 'wander' ? WANDER_SPEED / 8.5 : 0;
-    this.animator.update(dt, speed01);
+    const speed = this.state === 'flee' ? FLEE_SPEED
+      : this.state === 'approach' ? APPROACH_SPEED
+      : this.state === 'wander' ? WANDER_SPEED : 0;
+    this.animator.update(dt, speed / FLEE_SPEED);
     if (this.chaseRibbon.visible) {
       this.chaseRibbon.rotation.y = Math.PI + 0.31 * Math.sin(time * 9);
       this.chaseRibbon.rotation.z = 0.47 + 0.1 * Math.sin(time * 14);
@@ -511,11 +537,11 @@ export class CompanionDog {
     this.fleeTarget.set(bestTargetX, 0, bestTargetZ);
   }
 
-  private steerFleeDirection(desiredX: number, desiredZ: number): { x: number; z: number } {
+  private steerDirection(desiredX: number, desiredZ: number, lookahead: number): { x: number; z: number } {
     let steerX = desiredX;
     let steerZ = desiredZ;
-    const aheadX = this.position.x + desiredX * FLEE_AVOID_LOOKAHEAD;
-    const aheadZ = this.position.z + desiredZ * FLEE_AVOID_LOOKAHEAD;
+    const aheadX = this.position.x + desiredX * lookahead;
+    const aheadZ = this.position.z + desiredZ * lookahead;
 
     const addAvoidance = (centerX: number, centerZ: number, radius: number): void => {
       const offsetX = aheadX - centerX;

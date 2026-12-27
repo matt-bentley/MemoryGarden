@@ -30,12 +30,12 @@ The Vite configuration uses relative asset paths so the build works from GitHub 
 | Move | WASD / arrows | virtual joystick (bottom-left) |
 | Sniff | E | 👃 button |
 | Dig | F | 🐾 DIG button |
-| Bark (scatters butterflies) | B | 🐶 button |
+| Bark (calls companions and scatters butterflies in free play) | B | 🐶 button |
 | Companion games | Bark near the other pup | 🐶 button near the other pup |
 | Start agility course | Bark near the course gate | 🐶 button |
 | Start woodland race | Bark near the TRAIL sign | 🐶 button |
 | Roll over | R | 🌀 button |
-| Play bow (free play) | V | BOW button |
+| Play bow (calls companions in free play) | V | BOW button |
 | Jump (free play) | Space | JUMP button |
 | Journal | J | 📖 button |
 | Dog album | J → Dog album, or walk to the doghouse door | Journal → Dog album, or walk to the door |
@@ -67,7 +67,7 @@ The play equipment clears away during minigames and returns when you finish.
 
 - **Dog album → Add dog** creates an editable pup. Choose Cavapoo, Cockerpoo, Dachshund, Dalmatian or Border Collie. Edit the name, collar, coat, ears, markings, nose and paws. Build, leg length, ear length and tail thickness have breed-specific limits. Drag the preview or use its arrows to rotate. **Save album** keeps your changes; closing without saving discards the draft.
 - **Size** scales a custom dog from 60% to 130% of its breed's usual size. Ziggy is a Cavapoo with a teal collar. Bambi is a Cockerpoo with a pink collar, at 85% of Ziggy's size. Both are permanent, read-only dogs.
-- **Every saved dog joins the garden.** **Play as** chooses the dog you control and **Set companion** chooses your mini-game partner. Both buttons save the album. The other dogs keep wandering and reacting to you.
+- **Every saved dog joins the garden.** **Play as** chooses the dog you control and **Set companion** chooses your mini-game partner. Both buttons save the album. Bow or bark in free play to call all the other dogs over. If your partner is already nearby, bark opens the games menu, so use a bow to call the others.
 - Walk straight into the pond. Both dogs slow as the water deepens and leave wakes. Roll or dig for bigger splashes.
 
 ### Planting & sharing memories
