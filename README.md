@@ -4,6 +4,10 @@ A cosy 3D browser game where Ziggy, Bambi and the dogs you add explore a garden 
 
 **Play online:** [Memory Garden on GitHub Pages](https://matt-bentley.github.io/MemoryGarden/)
 
+![Home](images/home.png)
+
+![Dogs](images/dogs.png)
+
 **Stack:** TypeScript · three.js · Vite · Web Audio API · IndexedDB. Five rigged dog models from 3DDemo are bundled locally. The garden, sounds and effects are generated procedurally. The scrapbook fonts are loaded from Google Fonts when online.
 
 ## Running
@@ -69,6 +73,8 @@ The play equipment clears away during minigames and returns when you finish.
 - **Size** scales a custom dog from 60% to 130% of its breed's usual size. Ziggy is a Cavapoo with a teal collar. Bambi is a Cockerpoo with a pink collar, at 85% of Ziggy's size. Both are permanent, read-only dogs.
 - **Every saved dog joins the garden.** **Play as** chooses the dog you control and **Set companion** chooses your mini-game partner. Both buttons save the album. Bow or bark in free play to call all the other dogs over. If your partner is already nearby, bark opens the games menu, so use a bow to call the others.
 - Walk straight into the pond. Both dogs slow as the water deepens and leave wakes. Roll or dig for bigger splashes.
+
+![Kennel](images/kennel.png)
 
 ### Planting & sharing memories
 
