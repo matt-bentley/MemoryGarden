@@ -47,6 +47,7 @@ export class DogController {
   private readonly raceSpeed = 7.5;
   readonly maxSpeed = 8.5;
   playground?: Playground;
+  freeJump = false;
   surfaceOverride: ((x: number, z: number, dt: number) => DogSurfaceOverride | null) | null = null;
 
   constructor(
@@ -107,9 +108,10 @@ export class DogController {
     this.animator.hopTime = 0.085 + 0.641 * clamp((1 - this.verticalSpeed / this.launchSpeed) / 2, 0, 1);
   }
 
-  setBoundary(boundary: PlayBoundary): void {
+  setBoundary(boundary: PlayBoundary, colliders = this.colliders): void {
     this.resetFlight();
     this.boundary = boundary;
+    this.colliders = colliders;
     this.resolvePosition();
     this.syncModelToPosition();
   }
@@ -202,7 +204,7 @@ export class DogController {
     }
 
     const surface = this.surfaceOverride?.(nx, nz, dt) ?? null;
-    if (surface || !this.playground) {
+    if (surface || (!this.playground && !this.freeJump)) {
       this.resetFlight();
       this.position.set(nx, surface?.y ?? terrainHeight(nx, nz), nz);
     } else {

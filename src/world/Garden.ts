@@ -10,6 +10,7 @@ import { cacheReflection } from './WaterReflection';
 export class Garden {
   group = new THREE.Group();
   private waterMaterial!: THREE.ShaderMaterial;
+  readonly midnight = { value: false };
   private ripples = Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, -10, 0));
   private nextRipple = 0;
   private gateDirections: THREE.Vector2[];
@@ -139,6 +140,7 @@ export class Garden {
     }
     const shader = {
       uniforms: {
+        uNight: this.midnight,
         tDiffuse: { value: null },
         textureMatrix: { value: null },
         color: { value: null },
@@ -161,6 +163,7 @@ export class Garden {
       `,
       fragmentShader: /* glsl */ `
         uniform sampler2D tDiffuse;
+        uniform bool uNight;
         uniform float uTime;
         uniform vec4 uRipples[12];
         uniform float uReflection;
@@ -199,6 +202,7 @@ export class Garden {
           vec3 water = mix(color, vec3(0.19, 0.46, 0.33), shore);
           float glint = pow(max(dot(reflect(-view, normal), uSun), 0.0), 520.0);
           water = mix(water, reflection, 0.23 + 0.63 * fresnel) + vec3(5.0, 3.6, 1.8) * glint;
+          if (uNight) water = water * vec3(0.19, 0.38, 0.72) + vec3(0.005, 0.013, 0.045);
           gl_FragColor = vec4(mix(water, vec3(0.82, 0.98, 1.0), min(0.85, foam)), 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

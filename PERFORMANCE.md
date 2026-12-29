@@ -49,6 +49,36 @@ averaged 170 draws/frame over 100 frames. Rapid movement refreshes more often.
   as needed for its portraits. A failed breed retries on reopening the album.
   No gameplay features or vegetation were removed.
 
+## Midnight and adventures
+
+The garden stays in memory for a quick return, but its updates, shadows and
+reflections stop while away. Only the selected adventure scene is built, using
+the current dog, instanced scenery and no real-time shadow pass. The dog is
+detached before disposing of the scene on exit. Midnight uses the existing
+sky and water shaders; night plants and fireflies are created on first use.
+
+The moon pup reuses the active breed's loaded rig when midnight is first
+enabled. It uses the worker's reduced coat at every distance once available,
+casts no real-time shadows and draws its starlight trail in one point batch.
+
+Entrances use cached painted views rather than rendering another world.
+Small decorations drop out beyond 15 camera units. In the shared-browser
+portrait benchmark this reduced the detailed pond view from about 136 to
+125 draws per frame; spawn stayed at about 156. GPU timings did not show a
+clear speedup. These samples are not a frame-rate guarantee.
+
+At their desktop entry cameras the Hollow Tree, waterfall cavern and mine
+used 42, 39 and 52 draws respectively, including the dog. The paths and mine
+walls use baked vertex lighting; the cavern floor animates light patterns
+in its material. Repeated trips returned to the same geometry count after
+warm-up.
+
+Adaptive resolution now runs on desktop as well as touch. The original 95%
+threshold still applies for moderately slow frames; below 36 FPS the same
+two-second steps can continue down to 75% per axis (about 56% of the normal
+pixel count). Recovery still requires six consecutive fast samples per step.
+Only WebGL resolution changes; text and touch controls keep their size.
+
 ## Repeat the checks
 
 1. Run `node --test tests/resolution.test.js` with Node 22.18+ and `npm run build`.

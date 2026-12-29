@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { pondDepth, WATER_LEVEL } from './utils';
 import { Sky, sunDirection } from '../world/Sky';
 import { Garden } from '../world/Garden';
+import { adventures, buildEntrance, entranceAt, moonGarden, type Adventure } from '../world/Adventures';
+import { AdventureScene } from '../world/AdventureScene';
+import { MoonPup } from '../world/MoonPup';
 import { Playground } from '../world/Playground';
 import { Flora } from '../world/Flora';
 import { WoodlandTrail } from '../world/WoodlandTrail';
@@ -11,7 +14,7 @@ import { Dog } from '../dog/Dog';
 import { resolveDogProfile, type DogConfig } from '../dog/DogConfig';
 import { DogConfigStore, type DogRoster } from '../dog/DogConfigStore';
 import { DogGalleryPreview } from '../dog/DogGalleryPreview';
-import { DogController } from '../dog/DogController';
+import { DogController, type DogControllerState } from '../dog/DogController';
 import { CompanionDog } from '../dog/CompanionDog';
 import { Input } from './Input';
 import { AdaptiveResolution } from './AdaptiveResolution';
@@ -54,6 +57,15 @@ export class Game {
   private waders: { last: THREE.Vector3; wet: boolean; distance: number }[] = [];
 
   private sky = new Sky();
+  private readonly hemi = new THREE.HemisphereLight('#d5eaff', '#bc9778', 1.48);
+  private readonly sun = new THREE.DirectionalLight('#ffdfae', 3.65);
+  private readonly gardenTime = { value: 0 };
+  private nightFlowers?: THREE.Group;
+  private moonPup?: MoonPup;
+  private readonly moonPlayer = new THREE.Vector3();
+  private trip?: { world: AdventureScene; home: DogControllerState; doorway?: Adventure };
+  private waitForRelease = false;
+  private revealing = false;
   private woodlandRoute = new WoodlandRoute();
   private gardenBoundary = new CirclePlayBoundary();
   private routeBoundary = new RoutePlayBoundary(this.woodlandRoute, this.woodlandRoute.corridorHalfWidth);
@@ -118,6 +130,10 @@ export class Game {
 
     this.camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 700);
 
+    for (const area of adventures) {
+      this.scene.add(buildEntrance(area, this.gardenTime));
+      this.flora.colliders.push({ x: area.x, z: area.z, r: 1.1 });
+    }
     this.flora.colliders.push(this.doghouse.collider);
     this.companionColliders.push(...this.flora.colliders, ...this.playground.companionColliders);
     this.dog = new Dog(resolveDogProfile(this.activeDogConfig));
@@ -125,9 +141,8 @@ export class Game {
     // Golden hour atmosphere — warmed to match the cream-paper UI
     this.scene.fog = new THREE.FogExp2('#ffe6c2', 0.019);
 
-    const hemi = new THREE.HemisphereLight('#d5eaff', '#bc9778', 1.48);
-    this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight('#ffdfae', 3.65);
+    this.scene.add(this.hemi);
+    const sun = this.sun;
     sun.position.copy(sunDirection).multiplyScalar(90);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -337,7 +352,11 @@ export class Game {
         size: 0.12,
         life: 1.3,
       });
-      setTimeout(() => this.card.show(m), 500);
+      this.revealing = true;
+      setTimeout(() => {
+        this.revealing = false;
+        this.card.show(m);
+      }, 500);
     };
 
     this.journal.onOpenMemory = (m) => this.card.show(m);
@@ -390,10 +409,113 @@ export class Game {
     });
   }
 
+  private toggleNight(): void {
+    const night = !this.sky.midnight.value;
+    this.sky.midnight.value = this.garden.midnight.value = night;
+    this.memories.setMidnight(night);
+    this.scene.fog!.color.set(night ? '#354873' : '#ffe6c2');
+    this.hemi.color.set(night ? '#95bbff' : '#d5eaff');
+    this.hemi.groundColor.set(night ? '#765e9d' : '#bc9778');
+    this.hemi.intensity = night ? 0.94 : 1.48;
+    this.sun.color.set(night ? '#91baff' : '#ffdfae');
+    this.sun.intensity = night ? 1.24 : 3.65;
+    this.dogRim.color.set(night ? '#ffe4ad' : '#ffd8aa');
+    this.critters.group.visible = !night;
+    if (!this.nightFlowers) {
+      this.nightFlowers = moonGarden(this.gardenTime, this.moonPlayer);
+      this.moonPup = new MoonPup(this.dog.profile.breedId);
+      this.nightFlowers.add(this.moonPup.group);
+      this.scene.add(this.nightFlowers);
+    }
+    this.nightFlowers.visible = night;
+    this.hud.setNight(night);
+    this.hud.toast(night ? 'Midnight Garden' : 'Golden hour');
+    this.audio.chime(night ? 0.85 : 0.35);
+  }
+
+  private travel(area?: Adventure, walkedIn = false): void {
+    if (this.uiOpen || this.editor.active || this.tagGame.isActive || this.activeMiniGame?.isActive) return;
+    if (this.controller.animator.busy || this.revealing) {
+      this.hud.toast('Just a moment...');
+      return;
+    }
+    if (!area) {
+      this.hud.travelMenu.showModal();
+      return;
+    }
+    const home = this.controller.captureState();
+    home.speed = 0;
+    const world = new AdventureScene(area);
+    this.trip = { world, home, doorway: walkedIn ? area : undefined };
+    world.scene.add(this.dog.group);
+    this.controller.playground = undefined;
+    this.controller.freeJump = true;
+    this.controller.surfaceOverride = null;
+    this.controller.setBoundary(world.boundary, world.colliders);
+    this.controller.resetTo(world.spawn, 0, this.camera);
+    this.hud.setAway(true);
+    this.hud.setChallengeStatus({ label: area.name, objective: world.objective, remaining: null });
+    this.audio.chime(0.7);
+  }
+
+  private returnHome(): void {
+    if (!this.trip) return;
+    this.scene.add(this.dog.group);
+    this.trip.world.dispose();
+    this.controller.animator.resetAction();
+    this.controller.freeJump = false;
+    this.controller.setBoundary(this.explorationBoundary, this.flora.colliders);
+    this.setControllerSurfaceOverride();
+    const { doorway, home } = this.trip;
+    if (doorway) {
+      this.controller.resetTo(new THREE.Vector3(doorway.x, 0, doorway.z + 4.5), Math.PI, this.camera);
+      this.waitForRelease = this.input.hasMovement;
+    } else {
+      this.controller.restoreState(home);
+      this.controller.position.y = home.position.y;
+    }
+    this.trip = undefined;
+    this.hud.setAway(false);
+  }
+
+  private rewardTarget(world: AdventureScene): void {
+    this.hud.setChallengeStatus({ label: world.area.name, objective: world.objective, remaining: null });
+    this.controller.animator.wagBoost = 1.5;
+    if (world.complete) {
+      this.addTreat();
+      this.audio.reveal();
+      this.hud.toast('Adventure complete! +1 treat');
+    } else this.audio.chime(world.progress);
+  }
+
   private handleAction(action: string): void {
     if (this.onCover) return;
     this.audio.start();
+    if (this.hud.travelMenu.open) {
+      const area = adventures.find(item => item.id === action);
+      if (area || action === 'close' || action === 'travel') this.hud.travelMenu.close();
+      if (area) this.travel(area);
+      return;
+    }
+    if (this.trip && action !== 'mute') {
+      if (action === 'close' || action === 'travel') return this.returnHome();
+      if (action === 'jump') return this.controller.hop();
+      if (action !== 'bow' && action !== 'roll' && action !== 'sniff' && action !== 'dig' && action !== 'bark') return;
+      if (!this.controller.animator.play(action, action === 'bark' ? 0.5 : 1.1)) return;
+      if (action === 'sniff') this.audio.sniff();
+      if (action === 'dig') this.audio.dig();
+      if (action === 'bark') this.audio.woof(1 / this.dog.profile.scale);
+      const { world } = this.trip;
+      if (world.act(action, this.controller.position)) this.rewardTarget(world);
+      return;
+    }
     switch (action) {
+      case 'night':
+        if (!this.uiOpen) this.toggleNight();
+        break;
+      case 'travel':
+        this.travel();
+        break;
       case 'jump':
       case 'bow':
         if (this.uiOpen || this.activeMiniGame?.isActive || this.tagGame.isActive) return;
@@ -415,6 +537,8 @@ export class Game {
               this.hud.toast('The garden is empty — open the Journal 📖 to load a garden, or hold 🐾 to plant memories');
             } else if (this.memories.all.every(m => m.found)) {
               this.hud.toast('All memories found! Re-sniff old spots or plant more 🐾');
+            } else if (!this.memories.hasDiscoverable) {
+              this.hud.toast('The last scents only appear at midnight.');
             } else if (this.useTreat()) {
               const target = this.memories.ping(this.controller.position);
               if (target) {
@@ -730,7 +854,24 @@ export class Game {
   private tick(): void {
     const elapsed = this.clock.getDelta();
     const dt = Math.min(elapsed, 0.05);
+    if (!this.onCover) {
+      const previous = this.resolution.scale;
+      this.resolution.sample(this.uiOpen ? 0 : elapsed);
+      if (previous !== this.resolution.scale) this.onResize();
+      this.input.update();
+    }
+    if (this.trip) {
+      const { world } = this.trip;
+      this.controller.update(dt, this.input, this.camera);
+      if (world.atExit(this.controller.position)) return this.returnHome();
+      world.frameCamera(this.camera, this.controller.position);
+      if (world.update(dt, this.controller.position)) this.rewardTarget(world);
+      this.audio.update(dt);
+      this.renderer.render(world.scene, this.camera);
+      return;
+    }
     this.time += dt;
+    this.gardenTime.value = this.time;
     this.sky.update(dt);
     this.garden.update(this.time);
     this.flora.update(this.time);
@@ -739,16 +880,8 @@ export class Game {
       return;
     }
 
-    this.input.update();
     this.updateDoghouseInteraction();
     const uiOpen = this.uiOpen;
-    if (document.body.classList.contains('touch')) {
-      const previous = this.resolution.scale;
-      this.resolution.sample(uiOpen ? 0 : elapsed);
-      if (previous !== this.resolution.scale) {
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * this.resolution.scale);
-      }
-    }
     const inGame = this.tagGame.isActive || !!this.activeMiniGame?.isActive;
     this.hud.root.classList.toggle('in-game', inGame);
     if (this.playground.group.visible === inGame) {
@@ -757,7 +890,8 @@ export class Game {
       if (!inGame) this.companionColliders.push(...this.playground.companionColliders);
     }
     this.controller.playground = inGame ? undefined : this.playground;
-    if (!uiOpen && !this.tagGame.playerFrozen && !this.activeMiniGame?.playerFrozen) {
+    if (!this.input.hasMovement) this.waitForRelease = false;
+    if (!uiOpen && !this.waitForRelease && !this.tagGame.playerFrozen && !this.activeMiniGame?.playerFrozen) {
       this.controller.update(dt, this.input, this.camera);
       if (!inGame) {
         this.playground.updateCamera(this.controller.position, this.camera);
@@ -766,7 +900,23 @@ export class Game {
       }
     }
 
-    this.critters.update(dt, this.time);
+    const position = this.controller.position;
+    if (!uiOpen && !inGame && !this.editor.active && !this.controller.animator.busy && !this.revealing) {
+      const doorway = entranceAt(position);
+      if (doorway) return this.travel(doorway, true);
+    }
+    if (this.critters.group.visible) this.critters.update(dt, this.time);
+    if (this.sky.midnight.value && this.moonPup) {
+      this.moonPlayer.copy(position);
+      if (!inGame && !uiOpen && !this.editor.active && this.moonPup.group.visible && this.moonPup.update(dt, position)) {
+        this.particles.burst(this.moonPup.group.position, {
+          color: '#a2f5ff', count: 55, speed: 3.2, gravity: 1.6, size: 0.14, life: 1.8,
+        });
+        this.audio.reveal();
+        this.addTreat();
+        this.hud.toast('A gift from the moon pup! +1 treat');
+      }
+    }
     this.particles.update(dt);
     const companionDistance = Math.hypot(
       this.controller.position.x - this.companion.position.x,
@@ -827,7 +977,7 @@ export class Game {
 
   private get uiOpen(): boolean {
     return this.card.isOpen || this.journal.isOpen || this.editor.isFormOpen || this.companionMenu.isOpen ||
-      this.woodlandRaceMenu.isOpen || this.dogGallery.isOpen;
+      this.woodlandRaceMenu.isOpen || this.dogGallery.isOpen || this.hud.travelMenu.open;
   }
 
   private updateDoghouseInteraction(): void {
@@ -836,7 +986,7 @@ export class Game {
       this.controller.position.z - this.doghouse.doorPosition.z,
     );
     if (distance > 2.5) this.doghouseLatched = false;
-    if (distance >= 1.25 || this.doghouseLatched || this.dogGallery.isOpen) return;
+    if (distance >= 1.25 || this.doghouseLatched || this.dogGallery.isOpen || this.hud.travelMenu.open) return;
     if (
       this.card.isOpen ||
       this.journal.isOpen ||

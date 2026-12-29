@@ -4,16 +4,24 @@ import {
   ArrowBigUp,
   AudioLines,
   BookOpen,
+  Compass,
   createElement,
+  Gem,
   Heart,
+  House,
+  MoonStar,
   PawPrint,
   RotateCw,
   ScanSearch,
   Shovel,
+  Sun,
+  TreeDeciduous,
+  X,
   Volume2,
   VolumeX,
   type IconNode,
 } from 'lucide';
+import { adventures } from '../world/Adventures';
 
 export class HUD {
   root: HTMLElement;
@@ -27,6 +35,7 @@ export class HUD {
   private toastTimer = 0;
   private treatEl: HTMLElement;
   private challengeEl: HTMLElement;
+  readonly travelMenu: HTMLDialogElement;
 
   onAction: (action: string) => void = () => {};
 
@@ -40,10 +49,17 @@ export class HUD {
       <div id="challenge-countdown" aria-live="assertive"></div>
       <div id="editor-banner">🛠️ Editor mode — tap the ground to place a memory</div>
       <div id="topbar">
+        <button class="top-btn" data-action="travel" title="Great Adventures (M)" aria-label="Great Adventures"></button>
+        <button class="top-btn" data-action="night" title="Midnight Garden (N)" aria-label="Midnight Garden" aria-pressed="false"></button>
         <button class="top-btn" data-action="journal" title="Journal (J)" aria-label="Open journal"></button>
         <button class="top-btn" data-action="mute" title="Mute sound" aria-label="Mute sound"></button>
         <button class="top-btn" id="paw-btn" title="Hold for editor" aria-label="Hold for editor"></button>
       </div>
+      <dialog class="paper" id="travel-menu" aria-labelledby="travel-title">
+        <button data-action="close" title="Close" aria-label="Close adventures"></button>
+        <h2 id="travel-title">Great Adventures</h2>
+        ${adventures.map(area => `<button data-action="${area.id}"><span>${area.name}<small>${area.place}</small></span></button>`).join('')}
+      </dialog>
       <div id="joystick"><div class="knob"></div></div>
       <div id="actions">
         <button class="action-btn secondary-action trick" data-action="bow" title="Play bow (V)" aria-label="Play bow"><small>BOW</small></button>
@@ -58,6 +74,13 @@ export class HUD {
     `;
     document.body.appendChild(this.root);
 
+    this.travelMenu = this.root.querySelector('#travel-menu')!;
+    this.setButtonIcon('[data-action="travel"]', Compass);
+    this.setButtonIcon('[data-action="night"]', MoonStar);
+    this.setButtonIcon('[data-action="close"]', X);
+    this.setButtonIcon('[data-action="tree"]', TreeDeciduous);
+    this.setButtonIcon('[data-action="falls"]', Gem);
+    this.setButtonIcon('[data-action="tunnel"]', Shovel);
     this.setButtonIcon('[data-action="journal"]', BookOpen);
     this.setButtonIcon('[data-action="mute"]', Volume2);
     this.setButtonIcon('#paw-btn', PawPrint);
@@ -83,6 +106,9 @@ export class HUD {
         e.preventDefault();
         this.onAction(btn.dataset.action!);
       });
+      btn.addEventListener('click', event => {
+        if (event.detail === 0) this.onAction(btn.dataset.action!);
+      });
     }
 
     // Long-press the paw button for editor mode (kid-proof-ish)
@@ -97,6 +123,24 @@ export class HUD {
     };
     pawBtn.addEventListener('pointerup', cancelPaw);
     pawBtn.addEventListener('pointerleave', cancelPaw);
+  }
+
+  setNight(enabled: boolean): void {
+    const button = this.root.querySelector<HTMLButtonElement>('[data-action="night"]')!;
+    button.setAttribute('aria-pressed', String(enabled));
+    button.title = enabled ? 'Golden hour (N)' : 'Midnight Garden (N)';
+    this.setButtonIcon('[data-action="night"]', enabled ? Sun : MoonStar);
+  }
+
+  setAway(away: boolean): void {
+    this.root.classList.toggle('away', away);
+    const button = this.root.querySelector<HTMLButtonElement>('[data-action="travel"]')!;
+    button.setAttribute('aria-label', away ? 'Return to garden' : 'Great Adventures');
+    button.title = away ? 'Return to garden (Esc)' : 'Great Adventures (M)';
+    this.setButtonIcon('[data-action="travel"]', away ? House : Compass);
+    this.setScent(0);
+    this.setChallengeStatus(null);
+    this.toastEl.classList.remove('show');
   }
 
   setScent(proximity: number): void {

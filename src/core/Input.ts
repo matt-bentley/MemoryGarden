@@ -22,6 +22,8 @@ export class Input {
       if (!e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLSelectElement || e.target instanceof HTMLButtonElement)) {
         if (e.code === 'Space') this.onAction('jump');
         if (e.key.toLowerCase() === 'v') this.onAction('bow');
+        if (e.key.toLowerCase() === 'n') this.onAction('night');
+        if (e.key.toLowerCase() === 'm') this.onAction('travel');
       }
       if (e.key.toLowerCase() === 'e') this.onAction('sniff');
       if (e.key.toLowerCase() === 'f') this.onAction('dig');

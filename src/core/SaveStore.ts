@@ -7,6 +7,7 @@ export interface MemoryData {
   x: number;
   z: number;
   buried: boolean;
+  midnightOnly?: boolean;
   photo?: Blob; // stored in IDB
   photoDataUrl?: string; // runtime only
   found?: boolean;
@@ -86,6 +87,7 @@ export class SaveStore {
         x: m.x,
         z: m.z,
         buried: m.buried,
+        midnightOnly: m.midnightOnly,
         photo: m.photoDataUrl ?? null,
       });
     }
@@ -103,6 +105,7 @@ export class SaveStore {
         x: m.x ?? 0,
         z: m.z ?? 0,
         buried: !!m.buried,
+        midnightOnly: m.midnightOnly === true,
       };
       if (m.photo) {
         mem.photoDataUrl = m.photo;

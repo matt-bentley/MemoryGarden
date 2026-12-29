@@ -52,7 +52,7 @@ export class Journal {
           this.onOpenMemory?.(m);
         });
       } else {
-        item.innerHTML = `<div class="no-photo">${m.buried ? '🕳️' : '❓'}</div><span class="label">Not found yet…</span>`;
+        item.innerHTML = `<div class="no-photo">${m.buried ? '🕳️' : '❓'}</div><span class="label">${m.midnightOnly ? 'Midnight only' : 'Not found yet…'}</span>`;
       }
       grid.appendChild(item);
     }

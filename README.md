@@ -41,6 +41,9 @@ The Vite configuration uses relative asset paths so the build works from GitHub 
 | Roll over | R | 🌀 button |
 | Play bow (calls companions in free play) | V | BOW button |
 | Jump (free play) | Space | JUMP button |
+| Midnight Garden / golden hour | N | Moon / sun tab |
+| Great Adventures | M | Compass tab |
+| Return from an adventure | Walk through the house arch, Esc or M | Walk through the house arch or tap Home |
 | Journal | J | 📖 button |
 | Dog album | J → Dog album, or walk to the doghouse door | Journal → Dog album, or walk to the door |
 | Editor mode | `` ` `` (backtick) | hold 🐾 (top-right) 1.5s |
@@ -55,6 +58,22 @@ Use **Space** or **JUMP** while moving. A running start carries you farther. You
 - Look for the wooden launch deck on the grassy hill, the flower beds by the wheelbarrow, and the spinning sprinkler near the pond. Jump a puddle to stay dry or run through it to leave muddy pawprints.
 
 The play equipment clears away during minigames and returns when you finish.
+
+### Midnight Garden
+
+The garden starts at golden hour. Toggle midnight yourself, independently of the device clock. Watch for shooting stars, fireflies and flowers that brighten as you approach. Look for the golden crescent above the blue moon pup near the photo arch. Follow its trail of starlight for a gift once per session.
+
+When planting or editing a memory, **Only discover at midnight** hides its scent and marker during the day until it is found. This can be combined with burial. The journal marks these slots, and garden files keep the setting. Older memories still work at either time of day.
+
+### Great Adventures
+
+In free play, walk through a lit entrance to go straight inside, or use the compass for fast travel. Each visit starts a new untimed challenge. Sniff for a free direction hint. Find all five targets for one treat.
+
+- **Hollow Tree** by the quiet stretch of hedge beyond the hill: chase wandering seeds beneath the lantern garlands and giant mushrooms.
+- **Behind the Waterfall** on the far bank of the pond: walk through the curtain of water and bark near each group of coloured crystals to hear the rising chimes.
+- **Underground Tunnel** in the hillside below the viewing platform: follow the mine tracks and dig at the marked mounds beside the rails.
+
+Walk through the arch marked with a house to leave at any time, even before finishing. You'll return just outside the entrance, or to your starting spot if you used the compass. The garden keeps its lighting.
 
 ### Gameplay loop
 
@@ -151,7 +170,7 @@ src/
 
 - **Hybrid rendering:** the 3D world is three.js; all menus/overlays/HUD are plain DOM+CSS on top of the canvas. Don't build UI in WebGL.
 - **Live cover:** the selected dog poses in the garden before play starts. The camera, idle pose, sky and wind animate, but gameplay and audio wait for **Enter garden**.
-- **Rendering budget:** grass is grouped into 10-unit patches for camera culling, with fewer tufts on coarse-pointer devices. The pond uses a cached 384px planar reflection near the shore, fading to sky-tinted water by 25 units from the pond centre. Devices without floating-point render targets use the cheaper water shader path throughout. See [performance measurements and checks](PERFORMANCE.md) for the shadow, dog detail and adaptive mobile resolution policies.
+- **Rendering budget:** grass is grouped into 10-unit patches for camera culling, with fewer tufts on coarse-pointer devices. The pond uses a cached 384px planar reflection near the shore, fading to sky-tinted water by 25 units from the pond centre. Devices without floating-point render targets use the cheaper water shader path throughout. See [performance measurements and checks](PERFORMANCE.md) for the shadow, dog detail and adaptive resolution policies.
 - **No physics engine.** Collision = circle pushes (`Flora.colliders`, hedge radius). Height = analytic `terrainHeight(x, z)` sampled anywhere. The terrain mesh, object placement and `pondDepth` use the same function. Land minigames still avoid the pond.
 - **Frame-rate independence:** all smoothing uses `damp()`/`dampAngle()` (exponential), never raw lerp-per-frame.
 - **Dog assets:** `public/*-game.glb` are the five rigged exports from 3DDemo. Preserve clip, bone and material names when replacing them. Each dog has its own skeleton; unedited coat geometry is shared. Course jumps use the existing obstacle progress to drive the Jump clip.
@@ -172,6 +191,7 @@ interface MemoryData {
   text: string;
   x: number; z: number;  // world position (y derived from terrainHeight)
   buried: boolean;       // true → needs dig; shows dirt mound until found
+  midnightOnly?: boolean; // restrict first discovery to manual night mode
   photo?: Blob;          // stored in IndexedDB
   photoDataUrl?: string; // runtime-only (stripped before save)
   found?: boolean;

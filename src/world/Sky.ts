@@ -6,6 +6,7 @@ export const sunDirection = new THREE.Vector3(0.6, 0.29, 0.88).normalize();
 export class Sky {
   group = new THREE.Group();
   private time = { value: 0 };
+  readonly midnight = { value: false };
 
   constructor() {
     const rng = makeRng(8841);
@@ -20,6 +21,7 @@ export class Sky {
       depthWrite: false,
       uniforms: {
         uTime: this.time,
+        uNight: this.midnight,
         uNoise: { value: noise },
         uSun: { value: sunDirection },
       },
@@ -32,6 +34,7 @@ export class Sky {
       `,
       fragmentShader: /* glsl */ `
         uniform float uTime;
+        uniform bool uNight;
         uniform sampler2D uNoise;
         uniform vec3 uSun;
         varying vec3 vDirection;
@@ -57,7 +60,7 @@ export class Sky {
           vec3 sky = mix(horizon, vec3(0.21, 0.55, 0.87), smoothstep(0.0, 0.36, altitude));
           sky = mix(sky, vec3(0.036, 0.21, 0.52), smoothstep(0.25, 0.95, altitude));
           sky += sunlight * warmth * 1.5;
-          if (altitude > 0.08) {
+          if (!uNight && altitude > 0.08) {
             vec2 plane = ray.xz / (altitude + 0.06) * vec2(1.5, 2.8) + vec2(uTime * 0.018, 0.0);
             float density = landscape(plane);
             float edge = landscape(plane + uSun.xz * 0.1);
@@ -67,14 +70,27 @@ export class Sky {
           }
           sky += sunlight * (1.8 * exp(-distanceToSun * 14.0) + 5.0 * exp(-distanceToSun * 48.0));
           sky += vec3(12.0, 10.0, 6.0) * (1.0 - smoothstep(0.024, 0.027, distanceToSun));
+          if (uNight) {
+            sky = mix(vec3(0.095, 0.16, 0.31), vec3(0.003, 0.006, 0.038), smoothstep(0.04, 0.48, altitude));
+            vec2 stars = vec2(atan(ray.x, ray.z), asin(clamp(ray.y, -1.0, 1.0))) * 38.0;
+            float seed = texture2D(uNoise, (floor(stars) + 0.5) / 256.0).r;
+            float star = length(fract(stars) - vec2(seed, fract(seed * 67.0)));
+            sky += step(0.77, seed) * (1.0 - smoothstep(0.0, 0.095, star)) * (1.6 + sin(uTime * 2.0 + seed * 157.0));
+            float trail = mod(uTime, 9.0);
+            vec2 meteor = vec2(fract(stars.x / 60.0) - 0.84 + trail * 0.62, altitude - 0.38 + trail * 0.22);
+            sky += vec3(1.4, 2.0, 2.4) * (1.0 - smoothstep(0.0, 0.003, abs(meteor.y - meteor.x * 0.355))) * step(0.0, meteor.x) * (1.0 - smoothstep(0.0, 0.15, meteor.x));
+            float moon = length(ray - normalize(vec3(0.42, 0.203, 0.91)));
+            sky += vec3(0.25, 0.55, 0.92) * exp(-moon * 12.0);
+            sky += vec3(2.6, 2.5, 1.8) * (1.0 - smoothstep(0.048, 0.051, moon));
+          }
           if (ray.y < 0.26) {
             vec2 bearing = normalize(ray.xz);
             float ridge = 0.04 + 0.22 * landscape(bearing * 4.3);
             float trees = texture2D(uNoise, bearing * 3.8).r * 0.014;
             float woods = 0.01 + 0.17 * landscape(bearing * 6.2 + 34.0) + trees;
             vec3 haze = sunlight * warmth * 0.78;
-            sky = mix(sky, vec3(0.44, 0.46, 0.48) + haze, 0.78 * smoothstep(-0.003, 0.003, ridge - ray.y));
-            sky = mix(sky, vec3(0.17, 0.29, 0.29) + haze, 0.86 * smoothstep(-0.002, 0.002, woods - ray.y));
+            sky = mix(sky, uNight ? vec3(0.043, 0.065, 0.14) : vec3(0.44, 0.46, 0.48) + haze, 0.78 * smoothstep(-0.003, 0.003, ridge - ray.y));
+            sky = mix(sky, uNight ? vec3(0.017, 0.034, 0.077) : vec3(0.17, 0.29, 0.29) + haze, 0.86 * smoothstep(-0.002, 0.002, woods - ray.y));
           }
           gl_FragColor = vec4(sky, 1.0);
           #include <tonemapping_fragment>

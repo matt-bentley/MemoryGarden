@@ -73,6 +73,10 @@ export class EditorMode {
         <input type="checkbox" id="mem-buried" />
         <label for="mem-buried" style="margin:0">🕳️ Bury it (needs digging!)</label>
       </div>
+      <label class="toggle-row">
+        <input type="checkbox" id="mem-midnight" />
+        Only discover at midnight
+      </label>
       <div class="btn-row">
         <button class="pill-btn" id="mem-save">Save 🌷</button>
         ${existing ? '<button class="pill-btn danger" id="mem-delete">Delete</button>' : ''}
@@ -82,6 +86,8 @@ export class EditorMode {
     const titleInput = this.form.querySelector<HTMLInputElement>('#mem-title')!;
     const textInput = this.form.querySelector<HTMLTextAreaElement>('#mem-text')!;
     const buriedInput = this.form.querySelector<HTMLInputElement>('#mem-buried')!;
+    const midnightInput = this.form.querySelector<HTMLInputElement>('#mem-midnight')!;
+    midnightInput.checked = !!existing?.midnightOnly;
     const preview = this.form.querySelector<HTMLImageElement>('#mem-preview')!;
 
     if (existing) {
@@ -111,6 +117,7 @@ export class EditorMode {
         x: existing?.x ?? x,
         z: existing?.z ?? z,
         buried: buriedInput.checked,
+        midnightOnly: midnightInput.checked,
         found: existing?.found ?? false,
         photo: this.pendingPhoto ?? existing?.photo,
         photoDataUrl: this.pendingPhotoUrl ?? existing?.photoDataUrl,

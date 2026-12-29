@@ -55,12 +55,12 @@ export class Dog {
     }));
   }
 
-  constructor(profile: DogProfile = ZIGGY) {
+  constructor(profile: DogProfile = ZIGGY, fullDetailDistance = 9) {
     this.profile = profile;
     const asset = models.get(profile.breedId)!;
     this.model = clone(asset.scene);
     this.clips = asset.animations;
-    this.coat = new DogCoat(this.model, profile);
+    this.coat = new DogCoat(this.model, profile, fullDetailDistance);
     this.head = this.model.getObjectByName('Head')!;
     this.spine = this.model.getObjectByName('Spine')!;
     this.tail = this.model.getObjectByName('Tail')!;

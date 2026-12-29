@@ -32,6 +32,7 @@ export class MemoryManager {
   memories: MemoryVisual[] = [];
   private store: SaveStore;
   private pings: Ping[] = [];
+  private midnight = false;
   /** 0..1 how close the dog is to the nearest unfound memory. */
   proximity = 0;
   nearest: MemoryVisual | null = null;
@@ -40,6 +41,20 @@ export class MemoryManager {
 
   constructor(store: SaveStore) {
     this.store = store;
+  }
+
+  setMidnight(enabled: boolean): void {
+    this.midnight = enabled;
+    for (const visual of this.memories) visual.group.visible = this.available(visual.data);
+    for (const ping of this.pings) ping.age = ping.duration;
+  }
+
+  private available(data: MemoryData): boolean {
+    return this.midnight || !data.midnightOnly || !!data.found;
+  }
+
+  get hasDiscoverable(): boolean {
+    return this.memories.some(visual => !visual.data.found && this.available(visual.data));
   }
 
   async load(): Promise<void> {
@@ -96,6 +111,7 @@ export class MemoryManager {
 
   private addVisual(data: MemoryData): void {
     const g = new THREE.Group();
+    g.visible = this.available(data);
     const y = terrainHeight(data.x, data.z);
     g.position.set(data.x, y + pondDepth(data.x, data.z), data.z);
 
@@ -189,7 +205,7 @@ export class MemoryManager {
     let best: MemoryVisual | null = null;
     let bestD = Infinity;
     for (const v of this.memories) {
-      if (v.data.found) continue;
+      if (v.data.found || !this.available(v.data)) continue;
       const d = Math.hypot(pos.x - v.data.x, pos.z - v.data.z);
       if (d < bestD) {
         bestD = d;
@@ -248,6 +264,7 @@ export class MemoryManager {
     let best: MemoryVisual | null = null;
     let bestD = range;
     for (const v of this.memories) {
+      if (!this.available(v.data)) continue;
       const d = Math.hypot(pos.x - v.data.x, pos.z - v.data.z);
       if (d < bestD) {
         bestD = d;
@@ -285,6 +302,7 @@ export class MemoryManager {
     let bestProx = 0;
     let nearest: MemoryVisual | null = null;
     for (const v of this.memories) {
+      if (!v.group.visible) continue;
       const d = Math.hypot(dogPos.x - v.data.x, dogPos.z - v.data.z);
       const prox = Math.max(0, 1 - d / SCENT_RANGE);
       const isUnfound = !v.data.found;

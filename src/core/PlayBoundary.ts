@@ -27,9 +27,13 @@ export interface PlayBoundary {
 
 export class CirclePlayBoundary implements PlayBoundary {
   private radius: number;
+  private centreX: number;
+  private centreZ: number;
 
-  constructor(radius = GARDEN_RADIUS) {
+  constructor(radius = GARDEN_RADIUS, centreX = 0, centreZ = 0) {
     this.radius = radius;
+    this.centreX = centreX;
+    this.centreZ = centreZ;
   }
 
   contains(x: number, z: number, margin = 0): boolean {
@@ -37,15 +41,17 @@ export class CirclePlayBoundary implements PlayBoundary {
   }
 
   clearanceAt(x: number, z: number, margin = 0): number {
-    return this.radius - margin - Math.hypot(x, z);
+    return this.radius - margin - Math.hypot(x - this.centreX, z - this.centreZ);
   }
 
   clampPoint(x: number, z: number, margin = 0): BoundaryPoint {
     const limit = Math.max(0, this.radius - margin);
-    const distance = Math.hypot(x, z);
+    const dx = x - this.centreX;
+    const dz = z - this.centreZ;
+    const distance = Math.hypot(dx, dz);
     if (distance <= limit || distance <= 0.0001) return { x, z };
     const amount = limit / distance;
-    return { x: x * amount, z: z * amount };
+    return { x: this.centreX + dx * amount, z: this.centreZ + dz * amount };
   }
 }
 

@@ -33,7 +33,7 @@ export class DogCoat {
   private weights!: Float32Array;
   private colors: DogColors;
 
-  constructor(model: THREE.Object3D, profile: DogProfile) {
+  constructor(model: THREE.Object3D, profile: DogProfile, fullDetailDistance: number) {
     const meshes = new Map<string, THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>>();
     model.traverse(node => {
       if (!(node instanceof THREE.SkinnedMesh)) return;
@@ -68,7 +68,7 @@ export class DogCoat {
     this.mesh.onAfterShadow = restore;
     this.mesh.onBeforeRender = (renderer, _scene, camera) => {
       center.setFromMatrixPosition(this.mesh.matrixWorld);
-      if (renderer.getRenderTarget() || center.distanceToSquared(camera.position) > 81) reduce();
+      if (renderer.getRenderTarget() || center.distanceToSquared(camera.position) > fullDetailDistance ** 2) reduce();
       else fullIndex = this.mesh.geometry.index;
     };
     this.mesh.onAfterRender = restore;

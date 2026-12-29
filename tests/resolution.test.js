@@ -12,14 +12,20 @@ test('isolated stalls and background pauses do not reduce resolution', () => {
   assert.equal(budget.scale, 1);
 });
 
-test('slow frames step down within the limit, stable frames restore full resolution', () => {
+test('moderately slow frames keep the normal quality floor', () => {
+  const budget = new AdaptiveResolution();
+  for (let frame = 0; frame < 500; frame++) budget.sample(1 / 40);
+  assert.equal(budget.scale, 0.95);
+});
+
+test('sustained low FPS gets more headroom, stable frames restore full resolution', () => {
   const budget = new AdaptiveResolution();
   for (let frame = 0; frame < 75; frame++) budget.sample(1 / 30);
   assert.equal(budget.scale, 0.975);
-  for (let frame = 0; frame < 300; frame++) budget.sample(1 / 30);
-  assert.equal(budget.scale, 0.95);
+  for (let frame = 0; frame < 700; frame++) budget.sample(1 / 30);
+  assert.equal(budget.scale, 0.75);
   for (let frame = 0; frame < 250; frame++) budget.sample(1 / 50);
-  assert.equal(budget.scale, 0.95);
-  for (let frame = 0; frame < 1200; frame++) budget.sample(1 / 60);
+  assert.equal(budget.scale, 0.75);
+  for (let frame = 0; frame < 3800; frame++) budget.sample(1 / 60);
   assert.equal(budget.scale, 1);
 });
